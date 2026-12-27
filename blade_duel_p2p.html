@@ -1,0 +1,2840 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>刃決 BLADE DUEL：極速 P2P 版</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .menu-backdrop {
+      background:
+        radial-gradient(circle at 50% 18%, rgba(251, 146, 60, 0.22), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.12), transparent 40%),
+        linear-gradient(180deg, rgba(15, 14, 28, 0.62) 0%, rgba(15, 23, 42, 0.78) 55%, rgba(2, 6, 23, 0.92) 100%);
+    }
+    .title-glow {
+      text-shadow: 0 4px 24px rgba(251, 191, 36, 0.35), 0 2px 6px rgba(0, 0, 0, 0.8);
+    }
+    .btn-shine {
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-shine::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.32) 50%, transparent 70%);
+      transform: translateX(-100%);
+      animation: shineSweep 3.2s infinite;
+      pointer-events: none;
+    }
+    @keyframes shineSweep {
+      0%, 60% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+    .action-btn {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 1rem;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      background: rgba(15, 23, 42, 0.76);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+      touch-action: none;
+      cursor: pointer;
+    }
+    .action-btn:active, .action-btn.pressed {
+      transform: scale(0.92);
+      background: rgba(56, 189, 248, 0.35);
+      border-color: #7dd3fc;
+    }
+    .cd-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #fbbf24;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .cd-overlay.active { opacity: 1; }
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -64px) scale(1.12); opacity: 0; }
+    }
+    .float-text {
+      position: fixed;
+      left: 50%;
+      top: 42%;
+      font-weight: 900;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      z-index: 40;
+      animation: floatUp 0.85s ease-out forwards;
+      white-space: nowrap;
+    }
+    /* 手機與平板統一自適應觸控尺寸 */
+    .joy-base {
+      width: clamp(104px, 16vw, 148px);
+      height: clamp(104px, 16vw, 148px);
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      position: relative;
+      touch-action: none;
+    }
+    .joy-knob {
+      width: clamp(44px, 7vw, 62px);
+      height: clamp(44px, 7vw, 62px);
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 35%, #f8fafc, #94a3b8);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .touch-cluster { width: clamp(232px, 34vw, 310px); }
+    .touch-btn-top { height: clamp(56px, 8.5vh, 74px); }
+    .touch-btn-bot { height: clamp(64px, 9.8vh, 84px); }
+    #look-zone { touch-action: none; }
+    #parry-vignette {
+      box-shadow: inset 0 0 90px rgba(34, 211, 238, 0.6), inset 0 0 32px rgba(103, 232, 249, 0.8);
+      opacity: 0;
+      transition: opacity 0.1s ease;
+    }
+    #parry-vignette.active { opacity: 1; }
+    #parry-flash {
+      background: radial-gradient(circle, rgba(165, 243, 252, 0.6) 0%, rgba(34, 211, 238, 0.2) 45%, transparent 75%);
+      opacity: 0;
+      transition: opacity 0.18s ease-out;
+    }
+    #parry-flash.active { opacity: 1; transition: none; }
+    #kill-flash {
+      opacity: 0;
+      transition: opacity 0.32s ease-out;
+    }
+    #kill-flash.active-head {
+      background: radial-gradient(circle, rgba(251, 191, 36, 0.55) 0%, rgba(245, 158, 11, 0.22) 50%, transparent 80%);
+      opacity: 1;
+      transition: none;
+    }
+    #kill-flash.active-iai {
+      background: radial-gradient(circle, rgba(216, 180, 254, 0.6) 0%, rgba(168, 85, 247, 0.26) 50%, transparent 80%);
+      opacity: 1;
+      transition: none;
+    }
+    .letterbox-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      height: 0;
+      background: rgba(2, 6, 23, 0.92);
+      z-index: 15;
+      pointer-events: none;
+      transition: height 0.18s ease-out;
+    }
+    .letterbox-bar.top { top: 0; }
+    .letterbox-bar.bottom { bottom: 0; }
+    .letterbox-bar.active { height: 10vh; transition: height 0.06s ease-in; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- 主畫面與流派選擇 -->
+  <div id="start-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 menu-backdrop overflow-y-auto">
+    <div class="w-full max-w-2xl flex flex-col items-center gap-4 my-auto py-3">
+      <div class="text-center flex flex-col items-center">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[11px] font-bold tracking-widest mb-2.5 shadow-lg">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+          100HP，三戰二勝
+        </div>
+        <h1 class="text-4xl sm:text-6xl font-black tracking-tight text-white title-glow">
+          刃決 <span class="bg-gradient-to-r from-amber-200 via-amber-400 to-orange-500 bg-clip-text text-transparent">BLADE DUEL</span>
+        </h1>
+        <div class="flex items-center gap-3 mt-2 w-full max-w-xs">
+          <span class="flex-1 h-px bg-gradient-to-r from-transparent to-amber-400/60"></span>
+          <span class="text-slate-300 text-xs font-semibold tracking-wider">黃昏・浮空古寺決鬥台</span>
+          <span class="flex-1 h-px bg-gradient-to-l from-transparent to-amber-400/60"></span>
+        </div>
+      </div>
+
+      <div id="cdn-error" class="hidden w-full glass-panel border-rose-500/60 bg-rose-950/60 rounded-xl p-3 text-center text-rose-200 text-sm font-semibold">
+        無法載入 3D 引擎（WebGL 或網路異常），請確認網路連線後重新整理頁面。
+      </div>
+
+      <!-- 模式切換 -->
+      <div class="w-full grid grid-cols-2 gap-2 glass-panel p-1.5 rounded-2xl">
+        <button type="button" id="mode-ai-btn" class="py-2.5 rounded-xl text-sm font-black bg-amber-400 text-slate-950 shadow-lg shadow-amber-400/20 transition cursor-pointer">
+          vs COM
+        </button>
+        <button type="button" id="mode-p2p-btn" class="py-2.5 rounded-xl text-sm font-black text-slate-300 hover:text-white transition cursor-pointer">
+          PVP
+        </button>
+      </div>
+
+      <!-- 流派選擇 -->
+      <div class="w-full">
+        <div class="flex items-center justify-between text-xs font-bold text-slate-300 mb-2 px-1">
+          <span class="uppercase tracking-wider">選擇你的流派</span>
+          <span class="text-[11px] text-amber-300/90">三角色血量皆為 100 HP</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <button type="button" data-pick="attacker" class="class-pick glass-panel rounded-2xl p-2.5 sm:p-3.5 text-left transition border-2 border-amber-400 bg-amber-500/10 hover:bg-amber-500/15 cursor-pointer flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-1">
+              <div class="text-sm sm:text-base font-black text-amber-300">攻擊型</div>
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></span>
+            </div>
+            <div class="text-[11px] text-slate-100 font-bold">白色忍者 · 細劍</div>
+            <div class="text-[10px] text-slate-300/90 mt-0.5 leading-snug">突刺20 / 蓄力40(爆頭100) / 上挑失衡 / 全向位移</div>
+          </button>
+          <button type="button" data-pick="balanced" class="class-pick glass-panel rounded-2xl p-2.5 sm:p-3.5 text-left transition border-2 border-white/15 hover:border-white/30 cursor-pointer flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-1">
+              <div class="text-sm sm:text-base font-black text-emerald-300">平衡型</div>
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_10px_#f43f5e]"></span>
+            </div>
+            <div class="text-[11px] text-slate-100 font-bold">黑色武士 · 武士刀</div>
+            <div class="text-[10px] text-slate-300/90 mt-0.5 leading-snug">斜斬20(附魔30) / 格擋反擊 / 後撤 / 居合100</div>
+          </button>
+          <button type="button" data-pick="defender" class="class-pick glass-panel rounded-2xl p-2.5 sm:p-3.5 text-left transition border-2 border-white/15 hover:border-white/30 cursor-pointer flex flex-col gap-1">
+            <div class="flex items-center justify-between gap-1">
+              <div class="text-sm sm:text-base font-black text-sky-300">防禦型</div>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
+            </div>
+            <div class="text-[11px] text-slate-100 font-bold">重裝騎士 · 大劍</div>
+            <div class="text-[10px] text-slate-300/90 mt-0.5 leading-snug">挑飛30+重擊40+迴旋30=100 / 3秒護盾</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- AI 對手選擇 -->
+      <div id="ai-section" class="w-full flex flex-wrap items-center justify-between gap-2 glass-panel rounded-2xl px-3.5 py-2.5">
+        <span class="text-xs font-bold text-slate-200 tracking-wide">COM流派</span>
+        <div class="flex flex-wrap gap-1.5" id="ai-picker">
+          <button type="button" data-ai="random" class="ai-pick px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 shadow cursor-pointer">隨機</button>
+          <button type="button" data-ai="attacker" class="ai-pick px-3 py-1 rounded-lg text-xs font-bold bg-slate-800/90 text-slate-200 border border-white/15 hover:border-white/35 cursor-pointer">攻擊型</button>
+          <button type="button" data-ai="balanced" class="ai-pick px-3 py-1 rounded-lg text-xs font-bold bg-slate-800/90 text-slate-200 border border-white/15 hover:border-white/35 cursor-pointer">平衡型</button>
+          <button type="button" data-ai="defender" class="ai-pick px-3 py-1 rounded-lg text-xs font-bold bg-slate-800/90 text-slate-200 border border-white/15 hover:border-white/35 cursor-pointer">防禦型</button>
+        </div>
+      </div>
+
+      <button id="start-btn" type="button" class="btn-shine w-full sm:w-80 py-4 rounded-2xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 text-slate-950 font-black text-lg tracking-widest shadow-2xl shadow-amber-500/30 active:scale-95 transition cursor-pointer">
+        開始決鬥
+      </button>
+
+      <!-- P2P 極速直連大廳 -->
+      <div id="p2p-section" class="hidden w-full glass-panel rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3">
+        <div id="p2p-controls" class="flex flex-col sm:flex-row gap-2.5">
+          <button id="p2p-create-btn" type="button" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/20 active:scale-95 transition cursor-pointer">
+            建立房間 (房主)
+          </button>
+          <div class="flex-1 flex gap-1.5">
+            <input id="p2p-code-input" type="text" maxlength="6" placeholder="輸入房號" class="w-full px-3 py-2 rounded-xl bg-slate-950/75 border border-white/20 text-white text-center font-black tracking-widest uppercase text-sm focus:outline-none focus:border-cyan-400" />
+            <button id="p2p-join-btn" type="button" class="px-4 py-2 rounded-xl bg-emerald-400 text-slate-950 font-black text-sm shrink-0 shadow-lg shadow-emerald-500/20 active:scale-95 transition cursor-pointer">
+              加入
+            </button>
+          </div>
+        </div>
+
+        <div id="p2p-waiting" class="hidden flex-col items-center gap-2 py-3 bg-slate-950/60 rounded-xl border border-cyan-400/30">
+          <div class="text-xs font-bold text-slate-300">P2P 房間已開啟 · 等待朋友直連加入</div>
+          <div class="flex items-center gap-2">
+            <span id="p2p-room-code" class="text-2xl font-black tracking-[0.25em] text-cyan-300">-----</span>
+            <button id="p2p-copy-btn" type="button" class="px-3 py-1 rounded-lg bg-slate-800 border border-white/20 text-xs font-bold text-slate-100 active:scale-95 cursor-pointer">
+              複製房號
+            </button>
+          </div>
+          <button id="p2p-cancel-btn" type="button" class="text-[11px] font-bold text-rose-300 underline mt-1 cursor-pointer">
+            取消並關閉房間
+          </button>
+        </div>
+
+        <div id="p2p-status" class="text-center text-xs font-bold text-cyan-200 min-h-[16px]"></div>
+      </div>
+
+      <div class="text-[11px] text-slate-300/80 text-center leading-relaxed px-2">
+        手機/平板：左搖桿移動 · 右側拖曳轉向 · 右下角招式 &nbsp;|&nbsp; 電腦：WASD + 滑鼠 + 滾輪 + E
+      </div>
+    </div>
+  </div>
+
+  <!-- 戰鬥 HUD -->
+  <div id="hud" class="hidden fixed inset-0 z-20 pointer-events-none">
+    <div id="parry-vignette" class="fixed inset-0 pointer-events-none z-10"></div>
+    <div id="parry-flash" class="fixed inset-0 pointer-events-none z-10"></div>
+    <div id="kill-flash" class="fixed inset-0 pointer-events-none z-10"></div>
+    <div id="lb-top" class="letterbox-bar top"></div>
+    <div id="lb-bottom" class="letterbox-bar bottom"></div>
+
+    <!-- 慢動作重播指示器與略過按鈕 -->
+    <div id="replay-bar" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 glass-panel rounded-full px-4 py-2 border border-amber-400/50 pointer-events-auto">
+      <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+      <span class="text-xs sm:text-sm font-black tracking-widest text-amber-200">慢動作重播 · 死前 5 秒 (0.45x)</span>
+      <button id="skip-replay-btn" type="button" class="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-[11px] active:scale-95 cursor-pointer">
+        略過
+      </button>
+    </div>
+
+    <!-- 頂部血條、比分與 P2P RTT 延遲顯示 -->
+    <div class="w-full px-3 pt-3 sm:px-6 sm:pt-4 flex items-start justify-between gap-2 relative z-20">
+      <div class="w-[40%] max-w-xs glass-panel rounded-xl p-2">
+        <div class="flex items-center justify-between text-[11px] font-bold mb-1">
+          <span id="hud-p-name" class="text-amber-300 truncate">玩家 · 白色忍者</span>
+          <span id="hud-p-hp-text" class="text-white shrink-0 ml-1">100/100</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="hud-p-hp" class="h-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-100" style="width:100%"></div>
+        </div>
+        <div id="hud-p-badges" class="flex flex-wrap gap-1 mt-1 min-h-[16px]"></div>
+      </div>
+
+      <div class="glass-panel rounded-xl px-2.5 py-1.5 text-center shrink-0">
+        <div id="hud-round" class="text-[10px] font-bold text-slate-300">第 1 局</div>
+        <div class="text-sm sm:text-base font-black tracking-widest">
+          <span id="score-p" class="text-emerald-400">0</span>
+          <span class="text-slate-500 mx-0.5">:</span>
+          <span id="score-a" class="text-rose-400">0</span>
+        </div>
+        <div id="hud-net" class="hidden text-[9px] font-bold text-cyan-300 mt-0.5 tracking-tight">P2P · --ms</div>
+      </div>
+
+      <div class="w-[40%] max-w-xs glass-panel rounded-xl p-2">
+        <div class="flex items-center justify-between text-[11px] font-bold mb-1">
+          <span id="hud-a-hp-text" class="text-white shrink-0 mr-1">100/100</span>
+          <span id="hud-a-name" class="text-rose-300 truncate">AI · 黑色武士</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="hud-a-hp" class="h-full bg-gradient-to-r from-rose-500 to-orange-400 transition-all duration-100 ml-auto" style="width:100%"></div>
+        </div>
+        <div id="hud-a-badges" class="flex flex-wrap justify-end gap-1 mt-1 min-h-[16px]"></div>
+      </div>
+    </div>
+
+    <!-- 中央準心 -->
+    <div id="crosshair-wrap" class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none z-20">
+      <div id="crosshair-ring" class="w-7 h-7 rounded-full border-2 border-white/65 flex items-center justify-center transition-transform duration-75">
+        <div id="crosshair-dot" class="w-1.5 h-1.5 rounded-full bg-white"></div>
+      </div>
+      <div id="crosshair-status" class="mt-1 text-[11px] font-extrabold text-amber-300 drop-shadow min-h-[16px] whitespace-nowrap"></div>
+    </div>
+
+    <!-- 右側空白處視角拖曳區 -->
+    <div id="look-zone" class="fixed inset-0 pointer-events-auto z-10"></div>
+
+    <!-- 左側虛擬搖桿 -->
+    <div id="joy-zone" class="fixed left-4 bottom-5 sm:left-6 sm:bottom-6 z-30 pointer-events-auto">
+      <div id="joy-base" class="joy-base">
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+    </div>
+
+    <!-- 右下角招式按鈕（無跳躍鍵） -->
+    <div class="touch-cluster fixed right-3 bottom-4 sm:right-6 sm:bottom-6 z-30 pointer-events-auto grid grid-cols-3 gap-2 sm:gap-2.5">
+      <button type="button" id="btn-up" class="action-btn touch-btn-top text-[11px] sm:text-xs">
+        <span class="text-[9px] sm:text-[10px] text-slate-300">滾輪↑</span>
+        <span id="lbl-up">上挑</span>
+        <div id="cd-up" class="cd-overlay"></div>
+      </button>
+      <button type="button" id="btn-down" class="action-btn touch-btn-top text-[11px] sm:text-xs">
+        <span class="text-[9px] sm:text-[10px] text-slate-300">滾輪↓</span>
+        <span id="lbl-down">微蹲</span>
+        <div id="cd-down" class="cd-overlay"></div>
+      </button>
+      <button type="button" id="btn-e" class="action-btn touch-btn-top text-[11px] sm:text-xs border-amber-400/60 bg-amber-500/20">
+        <span class="text-[9px] sm:text-[10px] text-amber-200">E鍵</span>
+        <span id="lbl-e">位移</span>
+        <div id="cd-e" class="cd-overlay"></div>
+      </button>
+
+      <button type="button" id="btn-rmb" class="action-btn touch-btn-bot text-xs sm:text-sm border-sky-400/60 bg-sky-500/20">
+        <span class="text-[9px] sm:text-[10px] text-sky-200">右鍵/長按</span>
+        <span id="lbl-rmb">蓄力突刺</span>
+        <div id="cd-rmb" class="cd-overlay"></div>
+      </button>
+      <button type="button" id="btn-lmb" class="action-btn touch-btn-bot col-span-2 text-sm sm:text-base border-rose-400/70 bg-rose-500/25">
+        <span class="text-[10px] sm:text-[11px] text-rose-200">左鍵</span>
+        <span id="lbl-lmb">突刺</span>
+        <div id="cd-lmb" class="cd-overlay"></div>
+      </button>
+    </div>
+
+    <button id="menu-btn" type="button" class="fixed left-3 top-[92px] sm:top-[100px] z-30 pointer-events-auto glass-panel px-2.5 py-1 rounded-lg text-[10px] font-bold text-slate-300 active:scale-95 cursor-pointer">
+      返回選單
+    </button>
+  </div>
+
+  <!-- 回合與結算畫面 -->
+  <div id="round-overlay" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/60 backdrop-blur-md pointer-events-none p-4">
+    <div class="glass-panel rounded-3xl px-8 py-7 text-center pointer-events-auto w-full max-w-sm border border-amber-400/25">
+      <div id="round-title" class="text-3xl sm:text-4xl font-black text-amber-300 mb-2 title-glow">本局勝利</div>
+      <div id="round-sub" class="text-sm text-slate-200 mb-5">準備進入下一局...</div>
+      <button id="rematch-btn" type="button" class="hidden btn-shine w-full px-6 py-3 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 text-slate-950 font-black text-sm tracking-wider shadow-lg shadow-amber-500/25 active:scale-95 cursor-pointer">
+        再戰一場
+      </button>
+    </div>
+  </div>
+
+  <!-- 單人 AI 暫停選單（ESC 觸發） -->
+  <div id="pause-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-md p-4">
+    <div class="glass-panel rounded-3xl px-7 py-6 w-full max-w-xs border border-amber-400/30 flex flex-col gap-3.5 text-center">
+      <div>
+        <div class="text-2xl font-black text-amber-300 tracking-widest title-glow">遊戲暫停</div>
+        <div class="text-[11px] text-slate-300 mt-0.5">按 ESC 或點選繼續返回決鬥</div>
+      </div>
+
+      <div class="glass-panel rounded-2xl px-4 py-3 text-left flex flex-col gap-2">
+        <div class="flex items-center justify-between text-xs font-bold">
+          <span class="text-slate-200">遊戲音量</span>
+          <span id="volume-value" class="text-amber-300">100%</span>
+        </div>
+        <input id="volume-slider" type="range" min="0" max="100" value="100" class="w-full accent-amber-400 cursor-pointer" />
+      </div>
+
+      <button id="pause-resume-btn" type="button" class="btn-shine w-full py-3 rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 text-slate-950 font-black text-sm tracking-wider shadow-lg shadow-amber-500/25 active:scale-95 cursor-pointer">
+        繼續
+      </button>
+      <button id="pause-restart-btn" type="button" class="w-full py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-slate-100 font-bold text-sm active:scale-95 cursor-pointer transition">
+        重新開始
+      </button>
+      <button id="pause-menu-btn" type="button" class="w-full py-2.5 rounded-xl bg-slate-900/90 hover:bg-rose-950/70 border border-rose-400/30 text-rose-200 font-bold text-sm active:scale-95 cursor-pointer transition">
+        返回主選單
+      </button>
+    </div>
+  </div>
+
+  <div id="float-layer" class="fixed inset-0 pointer-events-none z-40"></div>
+
+  <!-- Three.js 與 PeerJS CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      'use strict';
+
+      // ===== 基礎常數與流派設定 =====
+      const ARENA_RADIUS = 13.5;
+      const MAX_HP = 100;
+      const PLAYER_EYE_HEIGHT = 1.7;
+      const PLAYER_CROUCH_HEIGHT = 1.1;
+      const SHIELD_DURATION = 3.0;
+      const PARRY_DURATION = 0.85;
+      const TOUCH_LOOK_SENS = 0.0085;
+      const MOUSE_LOOK_SENS = 0.0024;
+      const P2P_PREFIX = 'bladeduel-room-';
+      const P2P_SYNC_INTERVAL = 0.02; // 50Hz 極速同步
+
+      const CLASSES = {
+        attacker: {
+          name: '攻擊型',
+          roleName: '白色忍者',
+          weapon: '藍色細劍',
+          speed: 7.4,
+          color: 0xf1f5f9,
+          labels: { lmb: '突刺', rmb: '蓄力突刺', up: '上挑', down: '微蹲', e: '位移' },
+          cooldowns: { lmb: 0.28, rmb: 0.9, up: 3.0, down: 3.8, e: 2.2 }
+        },
+        balanced: {
+          name: '平衡型',
+          roleName: '黑色武士',
+          weapon: '紅色武士刀',
+          speed: 6.0,
+          color: 0x1e293b,
+          labels: { lmb: '斬擊', rmb: '格擋', up: '附魔', down: '後撤', e: '居合斬' },
+          cooldowns: { lmb: 0.5, rmb: 2.2, up: 7.5, down: 2.2, e: 999 }
+        },
+        defender: {
+          name: '防禦型',
+          roleName: '重裝鋼鐵騎士',
+          weapon: '綠色符文大劍',
+          speed: 4.8,
+          color: 0x475569,
+          labels: { lmb: '橫劈', rmb: '迴旋斬', up: '挑飛', down: '重擊', e: '開盾' },
+          cooldowns: { lmb: 0.85, rmb: 2.4, up: 4.2, down: 4.0, e: 7.5 }
+        }
+      };
+
+      // ===== 遊戲狀態 =====
+      let state = 'menu';
+      let gameMode = 'ai';
+      let selectedPlayerClass = 'attacker';
+      let selectedAiPref = 'random';
+      let roundNum = 1;
+      let scoreP = 0;
+      let scoreA = 0;
+      let roundEndTimer = 0;
+      let hitstopTimer = 0;
+      let shakeTimer = 0;
+      let zoomTimer = 0;
+      let baseFov = 68;
+      let lastTime = 0;
+      let joyX = 0;
+      let joyY = 0;
+      const keys = {};
+
+      // ===== WebRTC P2P 極速直連狀態變數 =====
+      let peer = null;
+      let dataConn = null;
+      let p2pRole = null; // 'host' | 'guest'
+      let p2pRoomCode = null;
+      let p2pRemoteState = null;
+      let p2pSyncTimer = 0;
+      let p2pPingTimer = 0;
+      let p2pRttMs = 0;
+      let p2pHostSettling = false;
+      let p2pHostNextRoundTimer = null;
+
+      // ===== 死前 5 秒慢動作重播系統 =====
+      const REPLAY_MAX_SEC = 5.0;
+      const REPLAY_SPEED = 0.45;
+      let replayBuffer = [];
+      let isReplaying = false;
+      let replayCursor = 0;
+      let replayPendingWinner = null;
+
+      function cloneFighterSnap(f) {
+        return {
+          x: f.pos.x, y: f.pos.y, z: f.pos.z,
+          yaw: f.yaw, pitch: f.pitch, hp: f.hp,
+          action: f.action, actionType: f.actionType,
+          actionTimer: f.actionTimer, actionDuration: f.actionDuration,
+          crouchTimer: f.crouchTimer, shieldActive: f.shieldActive,
+          isParrying: f.isParrying, enchantCharges: f.enchantCharges
+        };
+      }
+
+      function applyFighterSnap(f, snap) {
+        f.pos.set(snap.x, snap.y, snap.z);
+        f.yaw = snap.yaw; f.pitch = snap.pitch; f.hp = snap.hp;
+        f.action = snap.action; f.actionType = snap.actionType;
+        f.actionTimer = snap.actionTimer; f.actionDuration = snap.actionDuration;
+        f.crouchTimer = snap.crouchTimer; f.shieldActive = snap.shieldActive;
+        f.isParrying = snap.isParrying; f.enchantCharges = snap.enchantCharges;
+      }
+
+      function recordReplayFrame(dt) {
+        if (gameMode !== 'ai') return;
+        replayBuffer.push({ dt, p: cloneFighterSnap(player), a: cloneFighterSnap(ai) });
+        let total = 0;
+        for (let i = replayBuffer.length - 1; i >= 0; i--) {
+          total += replayBuffer[i].dt;
+          if (total > REPLAY_MAX_SEC) {
+            replayBuffer.splice(0, i);
+            break;
+          }
+        }
+      }
+
+      function endReplayAndShowResult() {
+        isReplaying = false;
+        const bar = document.getElementById('replay-bar');
+        const lbTop = document.getElementById('lb-top');
+        const lbBot = document.getElementById('lb-bottom');
+        if (bar) bar.classList.add('hidden');
+        if (lbTop) lbTop.classList.remove('active');
+        if (lbBot) lbBot.classList.remove('active');
+        const playerWon = replayPendingWinner;
+        replayPendingWinner = null;
+        showRoundResult(playerWon);
+      }
+
+      function spawnFloatText(text, color, size) {
+        const layer = document.getElementById('float-layer');
+        if (!layer) return;
+        const el = document.createElement('div');
+        el.className = 'float-text';
+        el.textContent = text;
+        el.style.color = color || '#ffffff';
+        el.style.fontSize = size || '20px';
+        layer.appendChild(el);
+        setTimeout(() => el.remove(), 860);
+      }
+
+      function setP2pStatus(msg, isErr) {
+        const el = document.getElementById('p2p-status');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.className = `text-center text-xs font-bold min-h-[16px] ${isErr ? 'text-rose-300' : 'text-cyan-200'}`;
+      }
+
+      function genRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 5; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function lerpAngle(a, b, t) {
+        let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        return a + diff * t;
+      }
+
+      // 安全解除/鎖定滑鼠指標（電腦版 Pointer Lock）
+      function unlockPointer() {
+        try {
+          if (document.pointerLockElement && document.exitPointerLock) {
+            document.exitPointerLock();
+          }
+        } catch (_) {}
+      }
+
+      function lockPointer() {
+        try {
+          const canvas = document.getElementById('game-canvas');
+          if (threeReady && state === 'playing' && !('ontouchstart' in window) && canvas && canvas.requestPointerLock) {
+            const p = canvas.requestPointerLock();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      function triggerParryFlash() {
+        const flash = document.getElementById('parry-flash');
+        if (!flash) return;
+        flash.classList.add('active');
+        setTimeout(() => flash.classList.remove('active'), 160);
+      }
+
+      // 居合斬 / 爆頭 瞬間畫面特寫（閃光 + 電影黑邊 + 鏡頭推近）
+      function triggerFinisherCutIn(kind) {
+        zoomTimer = 0.28;
+        const flash = document.getElementById('kill-flash');
+        const lbTop = document.getElementById('lb-top');
+        const lbBot = document.getElementById('lb-bottom');
+        if (flash) {
+          flash.classList.remove('active-head', 'active-iai');
+          void flash.offsetWidth;
+          flash.classList.add(kind === 'iai' ? 'active-iai' : 'active-head');
+          setTimeout(() => flash.classList.remove('active-head', 'active-iai'), 180);
+        }
+        if (lbTop && lbBot) {
+          lbTop.classList.add('active');
+          lbBot.classList.add('active');
+          setTimeout(() => {
+            lbTop.classList.remove('active');
+            lbBot.classList.remove('active');
+          }, 340);
+        }
+      }
+
+      // ===== 強化版合成音效（含白噪音破風、金屬拼刀共鳴與重擊低頻） =====
+      class SoundFX {
+        constructor() {
+          this.ctx = null;
+          this.noiseBuffer = null;
+          this.masterGain = null;
+          this.volume = 1.0;
+        }
+        setVolume(pct) {
+          this.volume = Math.max(0, Math.min(1, Number(pct) / 100));
+          if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
+          }
+        }
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
+                this.masterGain.connect(this.ctx.destination);
+                // 建立 0.5 秒白噪音緩衝區，供破風、碎裂與打擊音效使用
+                const bufSize = Math.floor(this.ctx.sampleRate * 0.5);
+                const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+                this.noiseBuffer = buffer;
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+          } catch (_) {}
+        }
+        tone(freq, endFreq, dur, type, vol, delay) {
+          try {
+            if (!this.ctx) return;
+            const t = this.ctx.currentTime + (delay || 0);
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type || 'triangle';
+            osc.frequency.setValueAtTime(freq, t);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + dur);
+            gain.gain.setValueAtTime(vol || 0.08, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            osc.connect(gain);
+            gain.connect(this.masterGain || this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + dur);
+          } catch (_) {}
+        }
+        noise(dur, filterFreq, endFilterFreq, filterType, vol, q) {
+          try {
+            if (!this.ctx || !this.noiseBuffer) return;
+            const t = this.ctx.currentTime;
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuffer;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = filterType || 'bandpass';
+            filter.frequency.setValueAtTime(filterFreq || 1200, t);
+            if (endFilterFreq) filter.frequency.exponentialRampToValueAtTime(Math.max(80, endFilterFreq), t + dur);
+            if (q) filter.Q.setValueAtTime(q, t);
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(vol || 0.1, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(this.masterGain || this.ctx.destination);
+            src.start(t);
+            src.stop(t + dur);
+          } catch (_) {}
+        }
+        swing() {
+          // 俐落的空氣破風聲（Whoosh）
+          this.noise(0.16, 1800, 320, 'bandpass', 0.14, 1.4);
+          this.tone(260, 95, 0.11, 'sine', 0.04);
+        }
+        hit() {
+          // 低頻重擊鼓點 + 短促撕裂噪訊
+          this.tone(175, 48, 0.14, 'triangle', 0.16);
+          this.noise(0.09, 2400, 600, 'bandpass', 0.16, 1.0);
+        }
+        headshot() {
+          // 爆頭 / 居合：清脆金屬清響 + 沉重必殺低頻
+          this.tone(1520, 980, 0.32, 'sine', 0.12);
+          this.tone(2180, 1460, 0.28, 'triangle', 0.08, 0.01);
+          this.tone(150, 42, 0.26, 'sawtooth', 0.12);
+          this.noise(0.12, 3200, 900, 'highpass', 0.12);
+        }
+        block() {
+          // 雙層不諧和高頻：模擬武士刀拼刀「鏘——！」金屬共鳴長音
+          this.tone(1840, 1320, 0.28, 'sine', 0.11);
+          this.tone(2740, 2110, 0.24, 'triangle', 0.075);
+          this.noise(0.06, 4200, 1800, 'highpass', 0.14);
+        }
+        enchant() {
+          // 符文附魔 / 開盾：低音蓄能上揚與泛音殘響
+          this.tone(220, 560, 0.26, 'sine', 0.09);
+          this.tone(440, 1120, 0.28, 'triangle', 0.06, 0.04);
+          this.noise(0.22, 900, 2600, 'bandpass', 0.05, 2.2);
+        }
+        dash() {
+          // 急促氣流呼嘯聲
+          this.noise(0.15, 650, 2100, 'bandpass', 0.13, 1.2);
+          this.tone(200, 420, 0.12, 'sine', 0.035);
+        }
+        shieldBreak() {
+          // 護盾碎裂噪訊 + 能量崩解低頻
+          this.noise(0.28, 3600, 280, 'highpass', 0.18);
+          this.tone(540, 75, 0.34, 'sawtooth', 0.13);
+        }
+      }
+      const sfx = new SoundFX();
+
+      // ===== Three.js 場景與變數 =====
+      let threeReady = false;
+      let renderer = null;
+      let scene = null;
+      let camera = null;
+      let fpMount = null;
+      let fpWeapon = null;
+      let shieldDome = null;
+      let fpParryGlow = null;
+      let aiGroup = null;
+      let aiBodyMesh = null;
+      let aiHeadMesh = null;
+      let aiBodyVisual = null;
+      let aiHeadVisual = null;
+      let aiWeaponPivot = null;
+      let aiWeaponMesh = null;
+      let aiShieldMesh = null;
+      let aiParryMesh = null;
+      let sparkGeo = null;
+      let raycaster = null;
+      const sparks = [];
+
+      // 建立三種流派武器 3D 模型（藍色細劍單手 / 紅色武士刀雙手 / 綠色符文雙手大劍雙手）
+      function buildWeaponMesh(classId) {
+        const group = new THREE.Group();
+        if (classId === 'attacker') {
+          const bladeMat = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65,
+            metalness: 0.85, roughness: 0.15, transparent: true, opacity: 0.92
+          });
+          const edgeMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+          const silverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.22 });
+          const coreMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+          const wrapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.036, 1.38, 0.044), bladeMat);
+          blade.position.y = 0.74;
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.18, 4), edgeMat);
+          tip.rotation.y = Math.PI / 4;
+          tip.position.y = 1.51;
+
+          const guardBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.035), silverMat);
+          guardBar.position.y = 0.05;
+          const guardRing = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.014, 8, 20), silverMat);
+          guardRing.rotation.x = Math.PI / 2;
+          guardRing.position.y = 0.05;
+          const basketArc = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.011, 8, 16, Math.PI), silverMat);
+          basketArc.position.set(0, -0.02, 0.06);
+          basketArc.rotation.z = Math.PI / 2;
+          const coreGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), coreMat);
+          coreGem.position.set(0, 0.05, 0.04);
+
+          const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.26, 8), wrapMat);
+          hilt.position.y = -0.1;
+          const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), silverMat);
+          pommel.position.y = -0.25;
+
+          const rFist = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.095, 0.088), wrapMat);
+          rFist.position.set(0.01, -0.09, 0.01);
+          const rSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.11), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 }));
+          rSleeve.position.set(0.06, -0.22, -0.1);
+          rSleeve.rotation.set(-0.6, 0.15, -0.25);
+          const rWrap = new THREE.Mesh(new THREE.BoxGeometry(0.116, 0.06, 0.116), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 }));
+          rWrap.position.set(0.03, -0.14, -0.05);
+          rWrap.rotation.set(-0.6, 0.15, -0.25);
+
+          group.add(blade, tip, guardBar, guardRing, basketArc, coreGem, hilt, pommel, rFist, rSleeve, rWrap);
+        } else if (classId === 'balanced') {
+          const bladeMat = new THREE.MeshStandardMaterial({
+            color: 0xb91c1c, emissive: 0x7f1d1d, emissiveIntensity: 0.45,
+            metalness: 0.8, roughness: 0.22
+          });
+          const edgeMat = new THREE.MeshBasicMaterial({ color: 0xf87171 });
+          const blackMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.5 });
+          const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.25 });
+          const handleRedMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.75 });
+
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.044, 1.28, 0.082), bladeMat);
+          blade.position.y = 0.7;
+          const edge = new THREE.Mesh(new THREE.BoxGeometry(0.018, 1.28, 0.022), edgeMat);
+          edge.position.set(0, 0.7, 0.044);
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.16, 4), edgeMat);
+          tip.scale.x = 0.55;
+          tip.position.set(0, 1.41, 0.01);
+
+          const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.024, 16), blackMat);
+          tsuba.position.y = 0.04;
+          const tsubaRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 8, 20), goldMat);
+          tsubaRim.rotation.x = Math.PI / 2;
+          tsubaRim.position.y = 0.04;
+
+          const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.36, 0.06), handleRedMat);
+          hilt.position.y = -0.15;
+          const wrap1 = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.035, 0.064), blackMat);
+          wrap1.position.y = -0.06;
+          const wrap2 = wrap1.clone(); wrap2.position.y = -0.15;
+          const wrap3 = wrap1.clone(); wrap3.position.y = -0.24;
+          const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.036, 0.045, 10), goldMat);
+          pommel.position.y = -0.34;
+
+          // 平衡型雙手黑金武士護手
+          const gauntletMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.48 });
+          const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.095, 0.098), gauntletMat);
+          rHand.position.set(0.008, -0.04, 0.005);
+          const rTrim = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.022, 0.104), goldMat);
+          rTrim.position.set(0.008, -0.075, 0.005);
+          const rForearm = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.38, 0.112), gauntletMat);
+          rForearm.position.set(0.12, -0.14, -0.14);
+          rForearm.rotation.set(-0.82, 0.2, -0.48);
+
+          const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.095, 0.098), gauntletMat);
+          lHand.position.set(-0.008, -0.24, -0.005);
+          const lTrim = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.022, 0.104), goldMat);
+          lTrim.position.set(-0.008, -0.275, -0.005);
+          const lForearm = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.38, 0.112), gauntletMat);
+          lForearm.position.set(-0.12, -0.34, -0.14);
+          lForearm.rotation.set(-0.82, -0.2, 0.48);
+
+          group.add(blade, edge, tip, tsuba, tsubaRim, hilt, wrap1, wrap2, wrap3, pommel, rHand, rTrim, rForearm, lHand, lTrim, lForearm);
+          group.userData.enchantMats = { bladeMat, edgeMat };
+        } else {
+          const ironMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.45 });
+          const runeMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+          const edgeGlowMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+          const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.75, roughness: 0.35 });
+          const leatherMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 });
+
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.56, 0.048), ironMat);
+          blade.position.y = 0.84;
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.28, 4), ironMat);
+          tip.rotation.y = Math.PI / 4;
+          tip.scale.z = 0.42;
+          tip.position.y = 1.75;
+
+          const edgeL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.52, 0.056), edgeGlowMat);
+          edgeL.position.set(-0.088, 0.84, 0);
+          const edgeR = edgeL.clone(); edgeR.position.x = 0.088;
+
+          for (let i = 0; i < 4; i++) {
+            const rune = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.14, 0.06), runeMat);
+            rune.position.set(0, 0.34 + i * 0.32, 0);
+            group.add(rune);
+          }
+
+          const cross = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.085, 0.095), bronzeMat);
+          cross.position.y = 0.05;
+          const guardGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), runeMat);
+          guardGem.position.set(0, 0.05, 0.05);
+
+          const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.46, 10), leatherMat);
+          hilt.position.y = -0.2;
+          const pommel = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065, 0), bronzeMat);
+          pommel.position.y = -0.45;
+
+          // 防禦型雙手重裝騎士護手
+          const plateMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.38, metalness: 0.72 });
+          const rHand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.115, 0.125), plateMat);
+          rHand.position.set(0.01, -0.06, 0.006);
+          const rCuff = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.028, 0.135), bronzeMat);
+          rCuff.position.set(0.01, -0.11, 0.006);
+          const rForearm = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.42, 0.145), plateMat);
+          rForearm.position.set(0.15, -0.18, -0.16);
+          rForearm.rotation.set(-0.82, 0.22, -0.52);
+
+          const lHand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.115, 0.125), plateMat);
+          lHand.position.set(-0.01, -0.32, -0.006);
+          const lCuff = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.028, 0.135), bronzeMat);
+          lCuff.position.set(-0.01, -0.37, -0.006);
+          const lForearm = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.42, 0.145), plateMat);
+          lForearm.position.set(-0.15, -0.44, -0.16);
+          lForearm.rotation.set(-0.82, -0.22, 0.52);
+
+          group.add(blade, tip, edgeL, edgeR, cross, guardGem, hilt, pommel, rHand, rCuff, rForearm, lHand, lCuff, lForearm);
+        }
+        return group;
+      }
+
+      // 建立高辨識度低多邊形角色外觀
+      function buildCharacterVisual(classId) {
+        const bodyGroup = new THREE.Group();
+        const headGroup = new THREE.Group();
+
+        if (classId === 'attacker') {
+          const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
+          const lightGrayMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+          const darkWrapMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+          const maskMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+          const cyanVisorMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+
+          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.36), whiteMat);
+          torso.position.y = 0.24;
+          const belt = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.14, 0.39), darkWrapMat);
+          belt.position.y = -0.08;
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.85, 0.4), darkWrapMat);
+          strap.position.set(0, 0.22, 0);
+          strap.rotation.z = 0.55;
+
+          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.54, 0.24), lightGrayMat);
+          legL.position.set(-0.16, -0.39, 0);
+          const legR = legL.clone(); legR.position.x = 0.16;
+
+          const scabbard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.12, 0.08), maskMat);
+          scabbard.position.set(-0.08, 0.24, -0.24);
+          scabbard.rotation.z = -0.58;
+
+          const scarf1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.78), whiteMat);
+          scarf1.position.set(-0.1, 0.58, -0.5);
+          scarf1.rotation.set(0.28, -0.18, 0.08);
+          const scarf2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.62), lightGrayMat);
+          scarf2.position.set(0.12, 0.54, -0.44);
+          scarf2.rotation.set(0.38, 0.22, -0.12);
+
+          bodyGroup.add(torso, belt, strap, legL, legR, scabbard, scarf1, scarf2);
+
+          const hood = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.48, 0.5), whiteMat);
+          const faceMask = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.3, 0.14), maskMat);
+          faceMask.position.set(0, -0.02, 0.21);
+          const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.085, 0.06), cyanVisorMat);
+          visor.position.set(0, 0.04, 0.28);
+          const neckWrap = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.44), darkWrapMat);
+          neckWrap.position.set(0, -0.22, 0);
+
+          headGroup.add(hood, faceMask, visor, neckWrap);
+        } else if (classId === 'balanced') {
+          const blackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.4 });
+          const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.3 });
+          const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 });
+          const amberEyeMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.82, 0.42), blackMat);
+          torso.position.y = 0.24;
+          const chestTrim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.1, 0.45), goldMat);
+          chestTrim.position.y = 0.34;
+          const waist = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.16, 0.46), darkMat);
+          waist.position.y = -0.1;
+
+          const sodeL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.38), blackMat);
+          sodeL.position.set(-0.46, 0.42, 0);
+          sodeL.rotation.z = 0.2;
+          const sodeR = sodeL.clone(); sodeR.position.x = 0.46; sodeR.rotation.z = -0.2;
+
+          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.54, 0.28), darkMat);
+          legL.position.set(-0.18, -0.39, 0);
+          const legR = legL.clone(); legR.position.x = 0.18;
+
+          const scabbard = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 1.08), darkMat);
+          scabbard.position.set(-0.4, -0.02, -0.12);
+          scabbard.rotation.x = 0.32;
+
+          const cape = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.96, 0.06), darkMat);
+          cape.position.set(0, 0.16, -0.28);
+          cape.rotation.x = 0.14;
+
+          bodyGroup.add(torso, chestTrim, waist, sodeL, sodeR, legL, legR, scabbard, cape);
+
+          const kabuto = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.54), blackMat);
+          kabuto.position.y = 0.04;
+          const brim = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.08, 0.62), darkMat);
+          brim.position.set(0, -0.08, -0.02);
+          const hornL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.36, 0.06), goldMat);
+          hornL.position.set(-0.16, 0.3, 0.24);
+          hornL.rotation.z = 0.48;
+          const hornR = hornL.clone(); hornR.position.x = 0.16; hornR.rotation.z = -0.48;
+          const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.055, 0.05), amberEyeMat);
+          eyeL.position.set(-0.11, -0.02, 0.28);
+          const eyeR = eyeL.clone(); eyeR.position.x = 0.11;
+
+          headGroup.add(kabuto, brim, hornL, hornR, eyeL, eyeR);
+        } else {
+          const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.68 });
+          const lightSteelMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.48, metalness: 0.58 });
+          const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.38, metalness: 0.72 });
+          const cloakMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
+          const tVisorMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+
+          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.88, 0.52), steelMat);
+          torso.position.y = 0.24;
+          const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.52, 0.12), lightSteelMat);
+          chestPlate.position.set(0, 0.32, 0.28);
+          const belt = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.15, 0.54), bronzeMat);
+          belt.position.y = -0.14;
+
+          const pauldronL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.44), lightSteelMat);
+          pauldronL.position.set(-0.56, 0.52, 0);
+          pauldronL.rotation.z = 0.18;
+          const pauldronR = pauldronL.clone(); pauldronR.position.x = 0.56; pauldronR.rotation.z = -0.18;
+
+          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.54, 0.32), steelMat);
+          legL.position.set(-0.2, -0.39, 0);
+          const legR = legL.clone(); legR.position.x = 0.2;
+
+          const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.82, 1.18, 0.08), cloakMat);
+          cloak.position.set(0, 0.08, -0.32);
+          cloak.rotation.x = 0.08;
+
+          bodyGroup.add(torso, chestPlate, belt, pauldronL, pauldronR, legL, legR, cloak);
+
+          const helm = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.54, 0.52), steelMat);
+          const crest = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.56), bronzeMat);
+          crest.position.set(0, 0.28, 0);
+          const tHoriz = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.065, 0.05), tVisorMat);
+          tHoriz.position.set(0, 0.05, 0.27);
+          const tVert = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.24, 0.05), tVisorMat);
+          tVert.position.set(0, -0.05, 0.27);
+
+          headGroup.add(helm, crest, tHoriz, tVert);
+        }
+
+        return { bodyGroup, headGroup };
+      }
+
+      try {
+        if (typeof THREE === 'undefined') throw new Error('THREE_MISSING');
+        const canvas = document.getElementById('game-canvas');
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1e1b2e);
+        scene.fog = new THREE.FogExp2(0x2d2238, 0.018);
+
+        camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 140);
+        camera.rotation.order = 'YXZ';
+        scene.add(camera);
+
+        // 暮色天空光 + 暖橘夕陽主光 + 冷藍補光
+        scene.add(new THREE.HemisphereLight(0xfed7aa, 0x312e81, 0.95));
+        const sun = new THREE.DirectionalLight(0xfb923c, 1.35);
+        sun.position.set(16, 18, -28);
+        scene.add(sun);
+        const rim = new THREE.DirectionalLight(0x38bdf8, 0.55);
+        rim.position.set(-14, 12, 18);
+        scene.add(rim);
+
+        // 遠方夕陽巨輪
+        const sunDisc = new THREE.Mesh(
+          new THREE.CircleGeometry(14, 32),
+          new THREE.MeshBasicMaterial({ color: 0xfdba74, fog: false })
+        );
+        sunDisc.position.set(22, 16, -68);
+        sunDisc.lookAt(0, 6, 0);
+        scene.add(sunDisc);
+
+        // 雲海地平線（半透明柔層）
+        const cloudMat = new THREE.MeshBasicMaterial({ color: 0x4c3654, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+        const cloudSea = new THREE.Mesh(new THREE.RingGeometry(ARENA_RADIUS + 2, 95, 48), cloudMat);
+        cloudSea.rotation.x = -Math.PI / 2;
+        cloudSea.position.y = -2.6;
+        scene.add(cloudSea);
+
+        // 青石板圓形決鬥台基座
+        const floorMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(ARENA_RADIUS + 1.2, ARENA_RADIUS + 2.4, 1.4, 48),
+          new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.78, metalness: 0.12 })
+        );
+        floorMesh.position.y = -0.7;
+        scene.add(floorMesh);
+
+        // 內圈石紋平台
+        const innerDeck = new THREE.Mesh(
+          new THREE.CylinderGeometry(ARENA_RADIUS - 0.35, ARENA_RADIUS - 0.2, 0.08, 48),
+          new THREE.MeshStandardMaterial({ color: 0x4c566a, roughness: 0.72, metalness: 0.08 })
+        );
+        innerDeck.position.y = -0.02;
+        scene.add(innerDeck);
+
+        // 中央決鬥金環與外圍境界線
+        const centerRing = new THREE.Mesh(
+          new THREE.RingGeometry(3.2, 3.45, 48),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+        );
+        centerRing.rotation.x = -Math.PI / 2;
+        centerRing.position.y = 0.025;
+        scene.add(centerRing);
+
+        const outerRing = new THREE.Mesh(
+          new THREE.RingGeometry(ARENA_RADIUS - 0.22, ARENA_RADIUS + 0.12, 56),
+          new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide })
+        );
+        outerRing.rotation.x = -Math.PI / 2;
+        outerRing.position.y = 0.025;
+        scene.add(outerRing);
+
+        // 朱紅鳥居柱廊 + 微亮石燈籠
+        const vermilionMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55, metalness: 0.1 });
+        const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x1e1b24, roughness: 0.7 });
+        const lanternStoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
+        const lanternGlowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const px = Math.cos(ang) * (ARENA_RADIUS + 0.9);
+          const pz = Math.sin(ang) * (ARENA_RADIUS + 0.9);
+
+          // 每隔一根立成雙柱鳥居造型，其餘為石燈籠
+          if (i % 2 === 0) {
+            const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 4.4, 10), vermilionMat);
+            pillar.position.set(px, 2.2, pz);
+            scene.add(pillar);
+            const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.26, 1.15), darkWoodMat);
+            cap.position.set(px, 4.45, pz);
+            cap.rotation.y = -ang;
+            scene.add(cap);
+          } else {
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 1.4, 8), lanternStoneMat);
+            base.position.set(px, 0.7, pz);
+            scene.add(base);
+            const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.42), lanternGlowMat);
+            lamp.position.set(px, 1.65, pz);
+            scene.add(lamp);
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(0.68, 0.42, 4), darkWoodMat);
+            roof.position.set(px, 2.12, pz);
+            roof.rotation.y = Math.PI / 4;
+            scene.add(roof);
+          }
+        }
+
+        // 遠景浮空山峰剪影
+        const mountainMat = new THREE.MeshStandardMaterial({ color: 0x2a233d, roughness: 0.95 });
+        const peaks = [
+          { x: -34, z: -38, r: 14, h: 24 },
+          { x: 38, z: -32, r: 16, h: 28 },
+          { x: -28, z: 36, r: 13, h: 20 },
+          { x: 30, z: 34, r: 15, h: 22 }
+        ];
+        peaks.forEach((pk) => {
+          const m = new THREE.Mesh(new THREE.ConeGeometry(pk.r, pk.h, 7), mountainMat);
+          m.position.set(pk.x, pk.h * 0.22 - 8, pk.z);
+          scene.add(m);
+        });
+
+        fpMount = new THREE.Group();
+        fpMount.position.set(0.36, -0.34, -0.62);
+        camera.add(fpMount);
+
+        shieldDome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.65, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.6),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.24, side: THREE.DoubleSide })
+        );
+        shieldDome.position.set(0, -0.15, -0.45);
+        shieldDome.rotation.x = Math.PI / 2;
+        shieldDome.visible = false;
+        camera.add(shieldDome);
+
+        fpParryGlow = new THREE.Mesh(
+          new THREE.RingGeometry(0.28, 0.36, 24),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+        );
+        fpParryGlow.position.set(0, -0.02, -0.58);
+        fpParryGlow.visible = false;
+        camera.add(fpParryGlow);
+
+        aiGroup = new THREE.Group();
+        const hitBoxMat = new THREE.MeshBasicMaterial({ visible: false });
+        aiBodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.28, 0.5), hitBoxMat);
+        aiBodyMesh.position.y = 0.68;
+        aiBodyMesh.userData.hitPart = 'body';
+
+        aiHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), hitBoxMat);
+        aiHeadMesh.position.y = 1.6;
+        aiHeadMesh.userData.hitPart = 'head';
+
+        aiBodyVisual = new THREE.Group();
+        aiBodyVisual.position.y = 0.68;
+        aiHeadVisual = new THREE.Group();
+        aiHeadVisual.position.y = 1.6;
+
+        aiWeaponPivot = new THREE.Group();
+        aiWeaponPivot.position.set(0.48, 1.12, 0.25);
+        aiWeaponMesh = buildWeaponMesh('balanced');
+        aiWeaponPivot.add(aiWeaponMesh);
+
+        aiShieldMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(1.05, 16, 12),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+        );
+        aiShieldMesh.position.y = 1.0;
+        aiShieldMesh.visible = false;
+
+        aiParryMesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.55, 0.72, 24),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+        );
+        aiParryMesh.position.set(0, 1.18, 0.72);
+        aiParryMesh.visible = false;
+
+        aiGroup.add(aiBodyMesh, aiHeadMesh, aiBodyVisual, aiHeadVisual, aiWeaponPivot, aiShieldMesh, aiParryMesh);
+        scene.add(aiGroup);
+
+        sparkGeo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
+        raycaster = new THREE.Raycaster();
+        threeReady = true;
+      } catch (err) {
+        threeReady = false;
+        const errBox = document.getElementById('cdn-error');
+        if (errBox) errBox.classList.remove('hidden');
+      }
+
+      function vec3(x, y, z) {
+        return threeReady ? new THREE.Vector3(x, y, z) : { x, y, z, clone() { return vec3(this.x, this.y, this.z); }, addScaledVector() {}, sub() { return this; }, setY() { return this; }, normalize() { return this; }, length() { return 0; }, distanceTo() { return 999; }, multiplyScalar() {}, copy() {}, lerp() {} };
+      }
+
+      function getMoveInputWorldDir(f, isPlayer, invert) {
+        const fwd = new THREE.Vector3(-Math.sin(f.yaw), 0, -Math.cos(f.yaw));
+        const right = new THREE.Vector3(Math.cos(f.yaw), 0, -Math.sin(f.yaw));
+        let dir = fwd.clone();
+        if (isPlayer) {
+          let mx = joyX, my = joyY;
+          if (keys['w']) my -= 1;
+          if (keys['s']) my += 1;
+          if (keys['a']) mx -= 1;
+          if (keys['d']) mx += 1;
+          if (Math.hypot(mx, my) > 0.08) {
+            dir = new THREE.Vector3().addScaledVector(fwd, -my).addScaledVector(right, mx).normalize();
+          }
+        }
+        if (invert) dir.multiplyScalar(-1);
+        return dir;
+      }
+
+      function createFighter(classId, x, z, yaw) {
+        return {
+          classId,
+          pos: vec3(x, 0, z),
+          vel: vec3(0, 0, 0),
+          yaw,
+          pitch: 0,
+          hp: MAX_HP,
+          action: 'idle',
+          actionType: '',
+          actionTimer: 0,
+          actionDuration: 0,
+          hasHit: false,
+          crouchTimer: 0,
+          launchVelY: 0,
+          shieldActive: false,
+          shieldTimer: 0,
+          isParrying: false,
+          parryTimer: 0,
+          counterReadyTimer: 0,
+          enchantCharges: 0,
+          iaiUsed: false,
+          balancedSlashToggle: 0,
+          chargeTime: 0,
+          cooldowns: { lmb: 0, rmb: 0, up: 0, down: 0, e: 0 }
+        };
+      }
+
+      let player = createFighter('attacker', 0, 5.5, 0);
+      let ai = createFighter('balanced', 0, -5.5, Math.PI);
+
+      function spawnSparks(pos, colorHex, count) {
+        if (!threeReady) return;
+        for (let i = 0; i < count; i++) {
+          const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: colorHex }));
+          m.position.copy(pos);
+          const v = new THREE.Vector3((Math.random() - 0.5) * 8, Math.random() * 6 + 1, (Math.random() - 0.5) * 8);
+          scene.add(m);
+          sparks.push({ mesh: m, vel: v, life: 0.35 + Math.random() * 0.2 });
+        }
+      }
+
+      function rebuildModels() {
+        if (!threeReady) return;
+        if (fpWeapon) fpMount.remove(fpWeapon);
+        fpWeapon = buildWeaponMesh(player.classId);
+        if (player.classId === 'defender') {
+          fpWeapon.rotation.set(-0.22, 0.25, -0.45);
+          fpMount.position.set(0.68, -0.82, -0.82);
+        } else if (player.classId === 'balanced') {
+          fpWeapon.rotation.set(-0.22, -0.12, 0.28);
+          fpMount.position.set(0.24, -0.36, -0.56);
+        } else {
+          fpWeapon.rotation.set(-0.25, -0.2, 0.15);
+          fpMount.position.set(0.36, -0.34, -0.62);
+        }
+        fpMount.add(fpWeapon);
+
+        if (aiWeaponMesh) aiWeaponPivot.remove(aiWeaponMesh);
+        aiWeaponMesh = buildWeaponMesh(ai.classId);
+        aiWeaponPivot.add(aiWeaponMesh);
+
+        if (aiBodyVisual && aiHeadVisual) {
+          while (aiBodyVisual.children.length > 0) aiBodyVisual.remove(aiBodyVisual.children[0]);
+          while (aiHeadVisual.children.length > 0) aiHeadVisual.remove(aiHeadVisual.children[0]);
+          const built = buildCharacterVisual(ai.classId);
+          aiBodyVisual.add(built.bodyGroup);
+          aiHeadVisual.add(built.headGroup);
+        }
+      }
+
+      function applyClassLabels() {
+        const c = CLASSES[player.classId];
+        document.getElementById('hud-p-name').textContent = `玩家 · ${c.roleName}`;
+        document.getElementById('hud-a-name').textContent = `${gameMode === 'p2p' ? '對手' : 'AI'} · ${CLASSES[ai.classId].roleName}`;
+        document.getElementById('lbl-lmb').textContent = c.labels.lmb;
+        document.getElementById('lbl-rmb').textContent = c.labels.rmb;
+        document.getElementById('lbl-up').textContent = c.labels.up;
+        document.getElementById('lbl-down').textContent = c.labels.down;
+        document.getElementById('lbl-e').textContent = c.labels.e;
+      }
+
+      function getCrosshairTarget(maxDist) {
+        if (!threeReady || !raycaster) return null;
+        raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+        const hits = raycaster.intersectObjects([aiHeadMesh, aiBodyMesh], false);
+        if (hits.length > 0 && hits[0].distance <= maxDist) {
+          return { part: hits[0].object.userData.hitPart, point: hits[0].point, distance: hits[0].distance };
+        }
+        return null;
+      }
+
+      function updateNetHud() {
+        const el = document.getElementById('hud-net');
+        if (!el) return;
+        if (gameMode !== 'p2p' || !p2pRole) {
+          el.classList.add('hidden');
+          return;
+        }
+        el.classList.remove('hidden');
+        const roleLabel = p2pRole === 'host' ? '房主' : '客端';
+        const rttLabel = p2pRttMs > 0 ? `${p2pRttMs}ms` : '--ms';
+        el.textContent = `${roleLabel} · ${rttLabel}`;
+      }
+
+      function updateHud() {
+        document.getElementById('hud-p-hp').style.width = `${Math.max(0, player.hp)}%`;
+        document.getElementById('hud-p-hp-text').textContent = `${Math.ceil(player.hp)}/100`;
+        document.getElementById('hud-a-hp').style.width = `${Math.max(0, ai.hp)}%`;
+        document.getElementById('hud-a-hp-text').textContent = `${Math.ceil(ai.hp)}/100`;
+        document.getElementById('hud-round').textContent = `第 ${roundNum} 局`;
+        document.getElementById('score-p').textContent = String(scoreP);
+        document.getElementById('score-a').textContent = String(scoreA);
+        updateNetHud();
+
+        const pBadges = document.getElementById('hud-p-badges');
+        let pb = '';
+        if (player.shieldActive) pb += `<span class="px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 text-[9px] font-bold">護盾 ${player.shieldTimer.toFixed(1)}s</span>`;
+        if (player.isParrying) pb += `<span class="px-1.5 py-0.5 rounded bg-cyan-500/30 text-cyan-200 text-[9px] font-bold">格擋 ${player.parryTimer.toFixed(1)}s</span>`;
+        if (player.counterReadyTimer > 0) pb += `<span class="px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 text-[9px] font-bold">反擊就緒</span>`;
+        if (player.enchantCharges > 0) pb += `<span class="px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 text-[9px] font-bold">附魔 x${player.enchantCharges}</span>`;
+        if (player.crouchTimer > 0) pb += `<span class="px-1.5 py-0.5 rounded bg-slate-500/40 text-slate-200 text-[9px] font-bold">微蹲</span>`;
+        pBadges.innerHTML = pb;
+
+        const aBadges = document.getElementById('hud-a-badges');
+        let ab = '';
+        if (ai.shieldActive) ab += `<span class="px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 text-[9px] font-bold">護盾 ${ai.shieldTimer.toFixed(1)}s</span>`;
+        if (ai.isParrying || ai.action === 'block') ab += `<span class="px-1.5 py-0.5 rounded bg-cyan-500/30 text-cyan-200 text-[9px] font-bold">格擋中</span>`;
+        if (ai.enchantCharges > 0) ab += `<span class="px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 text-[9px] font-bold">附魔 x${ai.enchantCharges}</span>`;
+        aBadges.innerHTML = ab;
+
+        ['lmb', 'rmb', 'up', 'down', 'e'].forEach((k) => {
+          const ov = document.getElementById(`cd-${k}`);
+          if (!ov) return;
+          if (k === 'e' && player.classId === 'balanced' && player.iaiUsed) {
+            ov.textContent = '已用'; ov.classList.add('active');
+          } else if (k === 'e' && player.shieldActive) {
+            ov.textContent = `盾 ${player.shieldTimer.toFixed(1)}s`; ov.classList.add('active');
+          } else if (k === 'rmb' && player.isParrying) {
+            ov.textContent = `擋 ${player.parryTimer.toFixed(1)}s`; ov.classList.add('active');
+          } else if (player.cooldowns[k] > 0) {
+            ov.textContent = player.cooldowns[k].toFixed(1); ov.classList.add('active');
+          } else {
+            ov.classList.remove('active');
+          }
+        });
+
+        const ring = document.getElementById('crosshair-ring');
+        const dot = document.getElementById('crosshair-dot');
+        const status = document.getElementById('crosshair-status');
+        const target = getCrosshairTarget(4.2);
+        if (player.isParrying) {
+          ring.style.borderColor = '#22d3ee'; dot.style.background = '#67e8f9';
+          status.textContent = `格擋中 ${player.parryTimer.toFixed(2)}s`; status.style.color = '#67e8f9';
+        } else if (player.shieldActive) {
+          ring.style.borderColor = '#38bdf8'; dot.style.background = '#7dd3fc';
+          status.textContent = `護盾 ${player.shieldTimer.toFixed(1)}s`; status.style.color = '#38bdf8';
+        } else if (target && target.part === 'head') {
+          ring.style.borderColor = '#fbbf24'; dot.style.background = '#fbbf24';
+          status.textContent = 'HEAD'; status.style.color = '#fbbf24';
+        } else if (target && target.part === 'body') {
+          ring.style.borderColor = '#f43f5e'; dot.style.background = '#f43f5e';
+          status.textContent = '';
+        } else {
+          ring.style.borderColor = 'rgba(255,255,255,0.65)'; dot.style.background = '#ffffff';
+          status.textContent = '';
+        }
+      }
+
+      // ===== P2P 極速直連訊息傳送 =====
+      function sendP2p(obj) {
+        try {
+          if (dataConn && dataConn.open) dataConn.send(obj);
+        } catch (_) {}
+      }
+
+      function sendP2pStateNow() {
+        if (gameMode !== 'p2p' || !dataConn || !dataConn.open) return;
+        sendP2p({
+          t: 's',
+          x: Number(player.pos.x.toFixed(2)),
+          y: Number(player.pos.y.toFixed(2)),
+          z: Number(player.pos.z.toFixed(2)),
+          yaw: Number(player.yaw.toFixed(3)),
+          pitch: Number(player.pitch.toFixed(3)),
+          hp: player.hp,
+          action: player.action,
+          actionType: player.actionType,
+          actionTimer: Number(player.actionTimer.toFixed(3)),
+          actionDuration: Number(player.actionDuration.toFixed(3)),
+          crouch: player.crouchTimer > 0,
+          shield: player.shieldActive,
+          shieldTimer: Number(player.shieldTimer.toFixed(1)),
+          isParrying: player.isParrying,
+          parryTimer: Number(player.parryTimer.toFixed(2)),
+          enchant: player.enchantCharges,
+          r: roundNum
+        });
+      }
+
+      function hostCheckRoundEnd() {
+        if (gameMode !== 'p2p' || p2pRole !== 'host' || state !== 'playing' || p2pHostSettling) return;
+        const hostDead = player.hp <= 0;
+        const guestDead = ai.hp <= 0;
+        if (!hostDead && !guestDead) return;
+
+        p2pHostSettling = true;
+        let winner = 'draw';
+        if (hostDead && guestDead) winner = 'draw';
+        else if (guestDead) winner = 'host';
+        else if (hostDead) winner = 'guest';
+
+        let nextHost = scoreP;
+        let nextGuest = scoreA;
+        if (winner === 'host') nextHost++;
+        else if (winner === 'guest') nextGuest++;
+
+        const matchWinner = nextHost >= 2 ? 'host' : (nextGuest >= 2 ? 'guest' : null);
+        const msg = { t: 'round_end', winner, matchWinner, hostScore: nextHost, guestScore: nextGuest };
+        sendP2p(msg);
+        applyRoundEndUI(msg);
+
+        if (!matchWinner) {
+          if (p2pHostNextRoundTimer) clearTimeout(p2pHostNextRoundTimer);
+          p2pHostNextRoundTimer = setTimeout(() => {
+            if (gameMode !== 'p2p' || p2pRole !== 'host' || !dataConn || !dataConn.open) return;
+            const nextRound = roundNum + 1;
+            sendP2p({ t: 'start_round', round: nextRound });
+            roundNum = nextRound;
+            startRound(ai.classId);
+          }, 2100);
+        }
+      }
+
+      function applyRoundEndUI(data) {
+        const overlay = document.getElementById('round-overlay');
+        const title = document.getElementById('round-title');
+        const sub = document.getElementById('round-sub');
+        const rematch = document.getElementById('rematch-btn');
+
+        scoreP = p2pRole === 'host' ? data.hostScore : data.guestScore;
+        scoreA = p2pRole === 'host' ? data.guestScore : data.hostScore;
+
+        overlay.classList.remove('hidden');
+        if (data.matchWinner) {
+          state = 'match_end';
+          unlockPointer();
+          rematch.classList.remove('hidden');
+          const iWon = data.matchWinner === p2pRole;
+          title.textContent = iWon ? '總決賽勝利！' : '惜敗！再接再厲';
+          title.style.color = iWon ? '#fbbf24' : '#f87171';
+          sub.textContent = `最終比分 ${scoreP} : ${scoreA}`;
+        } else {
+          state = 'round_end';
+          rematch.classList.add('hidden');
+          if (data.winner === 'draw') {
+            title.textContent = '平手！';
+            title.style.color = '#38bdf8';
+            sub.textContent = `雙方同時倒下 · 比分維持 ${scoreP} : ${scoreA}`;
+          } else {
+            const iWon = data.winner === p2pRole;
+            title.textContent = iWon ? '本局勝利！' : '本局落敗';
+            title.style.color = iWon ? '#34d399' : '#fb7185';
+            sub.textContent = `目前比分 ${scoreP} : ${scoreA} · 即將開始下一局`;
+          }
+        }
+      }
+
+      function setupDataConn(conn) {
+        dataConn = conn;
+        conn.on('open', () => {
+          setP2pStatus('WebRTC P2P 直連成功！正在同步流派...');
+          sendP2p({ t: 'hello', classId: selectedPlayerClass });
+          p2pRttMs = 0;
+        });
+
+        conn.on('data', (d) => {
+          if (!d || typeof d !== 'object') return;
+          if (d.t === 'ping') {
+            sendP2p({ t: 'pong', ts: d.ts });
+          } else if (d.t === 'pong') {
+            p2pRttMs = Math.max(1, Math.min(999, Math.round(Date.now() - d.ts)));
+          } else if (d.t === 'hello') {
+            const oppClass = d.classId || 'balanced';
+            if (p2pRole === 'host') {
+              roundNum = 1; scoreP = 0; scoreA = 0;
+              sendP2p({ t: 'start_match', round: 1, hostClass: selectedPlayerClass, guestClass: oppClass });
+              document.getElementById('start-screen').classList.add('hidden');
+              document.getElementById('hud').classList.remove('hidden');
+              startRound(oppClass);
+            }
+          } else if (d.t === 'start_match') {
+            roundNum = d.round || 1; scoreP = 0; scoreA = 0;
+            const oppClass = p2pRole === 'host' ? d.guestClass : d.hostClass;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            startRound(oppClass);
+          } else if (d.t === 'start_round') {
+            roundNum = d.round || (roundNum + 1);
+            startRound(ai.classId);
+          } else if (d.t === 's') {
+            p2pRemoteState = d;
+            if (p2pRole === 'host' && state === 'playing' && d.r === roundNum && d.hp <= 0) {
+              ai.hp = 0;
+              hostCheckRoundEnd();
+            }
+          } else if (d.t === 'hit') {
+            if (state !== 'playing') return;
+            if ((player.isParrying || player.action === 'block') && !d.pierceBlock) {
+              sfx.block();
+              spawnFloatText('格擋成功！反擊！', '#67e8f9', '22px');
+              triggerParryFlash();
+              hitstopTimer = 0.06;
+              player.cooldowns.lmb = 0;
+              player.counterReadyTimer = 1.5;
+              player.isParrying = false; player.parryTimer = 0; player.action = 'idle';
+              sendP2p({ t: 'parried' });
+              sendP2pStateNow();
+              return;
+            }
+            if (player.shieldActive) {
+              player.shieldActive = false; player.shieldTimer = 0;
+              player.action = 'stun'; player.actionTimer = 0; player.actionDuration = 0.4;
+              sfx.shieldBreak();
+              spawnFloatText('護盾擊破！', '#38bdf8', '20px');
+              sendP2p({ t: 'shield_broken' });
+              sendP2pStateNow();
+              return;
+            }
+            player.hp = Math.max(0, player.hp - d.dmg);
+            sfx.hit();
+            shakeTimer = d.headshot || d.iai ? 0.24 : 0.12;
+            spawnFloatText(
+              d.headshot ? `被爆頭 -${d.dmg}` : (d.iai ? `被居合命中 -${d.dmg}` : `受傷 -${d.dmg}`),
+              '#fb923c',
+              d.headshot || d.iai ? '24px' : '20px'
+            );
+            if (d.launch) player.launchVelY = 7.2;
+            if (d.disarm) {
+              player.action = 'stun'; player.actionTimer = 0; player.actionDuration = 0.85;
+              spawnFloatText('武器被挑開！', '#fde047', '18px');
+            }
+            sendP2pStateNow();
+            if (p2pRole === 'host' && player.hp <= 0) hostCheckRoundEnd();
+          } else if (d.t === 'parried') {
+            sfx.block();
+            spawnFloatText('被對手格擋！', '#67e8f9', '18px');
+            if (player.classId !== 'attacker' || player.actionType !== 'rapier_lmb') {
+              player.action = 'stun'; player.actionTimer = 0; player.actionDuration = 0.45;
+            }
+          } else if (d.t === 'shield_broken') {
+            sfx.shieldBreak();
+            const push = player.pos.clone().sub(ai.pos).setY(0).normalize();
+            player.vel.addScaledVector(push, 12);
+            player.action = 'stun'; player.actionTimer = 0; player.actionDuration = 0.6;
+            spawnFloatText('擊破對手護盾！', '#38bdf8', '18px');
+          } else if (d.t === 'round_end') {
+            applyRoundEndUI(d);
+          } else if (d.t === 'rematch' && p2pRole === 'host') {
+            roundNum = 1; scoreP = 0; scoreA = 0;
+            sendP2p({ t: 'start_match', round: 1, hostClass: selectedPlayerClass, guestClass: ai.classId });
+            startRound(ai.classId);
+          }
+        });
+
+        conn.on('close', () => {
+          if (state !== 'menu') {
+            cleanupP2p();
+            state = 'menu';
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('round-overlay').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            setP2pStatus('對手已離線或連線中斷', true);
+          }
+        });
+
+        conn.on('error', () => {
+          setP2pStatus('P2P 資料通道發生錯誤', true);
+        });
+      }
+
+      function cleanupP2p() {
+        if (p2pHostNextRoundTimer) { clearTimeout(p2pHostNextRoundTimer); p2pHostNextRoundTimer = null; }
+        try { if (dataConn) dataConn.close(); } catch (_) {}
+        try { if (peer) peer.destroy(); } catch (_) {}
+        dataConn = null; peer = null;
+        p2pRole = null; p2pRoomCode = null;
+        p2pRemoteState = null; p2pRttMs = 0;
+        p2pHostSettling = false;
+        const waiting = document.getElementById('p2p-waiting');
+        if (waiting) { waiting.classList.add('hidden'); waiting.classList.remove('flex'); }
+        const ctrls = document.getElementById('p2p-controls');
+        if (ctrls) ctrls.classList.remove('hidden');
+      }
+
+      function createP2pRoom() {
+        sfx.unlock();
+        if (typeof Peer === 'undefined') {
+          setP2pStatus('無法載入 PeerJS，請確認網路連線', true);
+          return;
+        }
+        cleanupP2p();
+        const code = genRoomCode();
+        p2pRole = 'host';
+        p2pRoomCode = code;
+        setP2pStatus('正在建立 WebRTC P2P 房間...');
+        try {
+          peer = new Peer(P2P_PREFIX + code);
+          peer.on('open', () => {
+            document.getElementById('p2p-room-code').textContent = code;
+            document.getElementById('p2p-controls').classList.add('hidden');
+            const waiting = document.getElementById('p2p-waiting');
+            waiting.classList.remove('hidden');
+            waiting.classList.add('flex');
+            setP2pStatus('房間已開啟！請把房號傳給朋友加入');
+          });
+          peer.on('connection', (conn) => {
+            setupDataConn(conn);
+          });
+          peer.on('error', (err) => {
+            setP2pStatus(`連線失敗：${err.type || '未知錯誤'}`, true);
+          });
+        } catch (err) {
+          setP2pStatus('建立 P2P 房間失敗', true);
+        }
+      }
+
+      function joinP2pRoom() {
+        sfx.unlock();
+        if (typeof Peer === 'undefined') {
+          setP2pStatus('無法載入 PeerJS，請確認網路連線', true);
+          return;
+        }
+        const code = (document.getElementById('p2p-code-input').value || '').trim().toUpperCase();
+        if (code.length < 4) {
+          setP2pStatus('請輸入正確的 5 碼房號', true);
+          return;
+        }
+        cleanupP2p();
+        p2pRole = 'guest';
+        p2pRoomCode = code;
+        setP2pStatus(`正在直連房間 ${code}...`);
+        try {
+          peer = new Peer();
+          peer.on('open', () => {
+            const conn = peer.connect(P2P_PREFIX + code, {
+              ordered: false,
+              maxRetransmits: 0,
+              serialization: 'json'
+            });
+            setupDataConn(conn);
+          });
+          peer.on('error', (err) => {
+            setP2pStatus(`加入失敗：${err.type === 'peer-unavailable' ? '找不到該房號' : (err.type || '連線異常')}`, true);
+          });
+        } catch (err) {
+          setP2pStatus('加入 P2P 房間失敗', true);
+        }
+      }
+
+      // ===== 戰鬥動作 =====
+      function startAction(f, isPlayer, type) {
+        if (state !== 'playing' || !threeReady) return false;
+        if (f.action === 'stun') return false;
+        const c = CLASSES[f.classId];
+
+        if (f.classId === 'attacker') {
+          if (type === 'lmb') {
+            if (f.cooldowns.lmb > 0) return false;
+            f.action = 'active'; f.actionType = 'rapier_lmb';
+            f.actionTimer = 0; f.actionDuration = 0.24; f.hasHit = false;
+            f.cooldowns.lmb = c.cooldowns.lmb;
+            sfx.swing();
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'rmb_down') {
+            if (f.cooldowns.rmb > 0) return false;
+            f.action = 'charge_rmb'; f.chargeTime = 0;
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'rmb_release') {
+            if (f.action !== 'charge_rmb') return false;
+            f.action = 'active'; f.actionType = 'rapier_rmb';
+            f.actionTimer = 0; f.actionDuration = 0.28; f.hasHit = false;
+            f.cooldowns.rmb = c.cooldowns.rmb;
+            sfx.swing();
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'up') {
+            if (f.cooldowns.up > 0) return false;
+            f.action = 'active'; f.actionType = 'rapier_up';
+            f.actionTimer = 0; f.actionDuration = 0.3; f.hasHit = false;
+            f.cooldowns.up = c.cooldowns.up;
+            sfx.swing();
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'down') {
+            if (f.cooldowns.down > 0) return false;
+            f.crouchTimer = 2.4;
+            f.cooldowns.down = c.cooldowns.down;
+            if (isPlayer) spawnFloatText('微蹲迴避', '#bae6fd', '17px');
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'e') {
+            if (f.cooldowns.e > 0) return false;
+            const dashDir = getMoveInputWorldDir(f, isPlayer, false);
+            f.vel.addScaledVector(dashDir, 20);
+            f.cooldowns.e = c.cooldowns.e;
+            sfx.dash();
+            if (isPlayer) spawnFloatText('疾速位移', '#fde047', '17px');
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+        } else if (f.classId === 'balanced') {
+          if (type === 'lmb') {
+            if (f.cooldowns.lmb > 0 || f.action === 'active') return false;
+            const slashRightToLeft = f.balancedSlashToggle === 0;
+            f.balancedSlashToggle = slashRightToLeft ? 1 : 0;
+            f.action = 'active'; f.actionType = slashRightToLeft ? 'katana_lmb_r' : 'katana_lmb_l';
+            f.actionTimer = 0; f.actionDuration = 0.28; f.hasHit = false;
+            f.cooldowns.lmb = c.cooldowns.lmb;
+            sfx.swing();
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'rmb_down' || type === 'rmb') {
+            if (f.cooldowns.rmb > 0) return false;
+            f.action = 'block'; f.actionType = 'katana_block';
+            f.actionTimer = 0; f.actionDuration = PARRY_DURATION;
+            f.isParrying = true; f.parryTimer = PARRY_DURATION;
+            f.cooldowns.rmb = c.cooldowns.rmb;
+            sfx.block();
+            if (isPlayer) spawnFloatText(`格擋架勢 ${PARRY_DURATION.toFixed(2)}s`, '#67e8f9', '18px');
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'up') {
+            if (f.cooldowns.up > 0) return false;
+            f.enchantCharges = 3;
+            f.cooldowns.up = c.cooldowns.up;
+            sfx.enchant();
+            if (isPlayer) spawnFloatText('附魔 x3（曜石黑）', '#94a3b8', '19px');
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'down') {
+            if (f.cooldowns.down > 0) return false;
+            const backDir = getMoveInputWorldDir(f, isPlayer, true);
+            f.vel.addScaledVector(backDir, 17);
+            f.cooldowns.down = c.cooldowns.down;
+            sfx.dash();
+            if (isPlayer) spawnFloatText('快速後撤', '#a7f3d0', '16px');
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'e') {
+            if (f.iaiUsed) return false;
+            f.iaiUsed = true;
+            f.action = 'active'; f.actionType = 'katana_iai';
+            f.actionTimer = 0; f.actionDuration = 0.26; f.hasHit = false;
+            sfx.headshot();
+            if (isPlayer) spawnFloatText('居合斬！', '#d8b4fe', '22px');
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+        } else {
+          if (type === 'lmb') {
+            if (f.cooldowns.lmb > 0 || f.action === 'windup' || f.action === 'active') return false;
+            f.action = 'windup'; f.actionType = 'gs_lmb';
+            f.actionTimer = 0; f.actionDuration = 0.3; f.hasHit = false;
+            f.cooldowns.lmb = c.cooldowns.lmb;
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'rmb_down' || type === 'rmb') {
+            if (f.cooldowns.rmb > 0 || f.action === 'windup' || f.action === 'active') return false;
+            const stepDir = getMoveInputWorldDir(f, isPlayer, false);
+            f.vel.addScaledVector(stepDir, 10);
+            f.action = 'active'; f.actionType = 'gs_spin';
+            f.actionTimer = 0; f.actionDuration = 0.38; f.hasHit = false;
+            f.cooldowns.rmb = c.cooldowns.rmb;
+            sfx.swing();
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'up') {
+            if (f.cooldowns.up > 0 || f.action === 'windup' || f.action === 'active') return false;
+            f.action = 'windup'; f.actionType = 'gs_up';
+            f.actionTimer = 0; f.actionDuration = 0.28; f.hasHit = false;
+            f.cooldowns.up = c.cooldowns.up;
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'down') {
+            if (f.cooldowns.down > 0 || f.action === 'windup' || f.action === 'active') return false;
+            f.action = 'windup'; f.actionType = 'gs_down';
+            f.actionTimer = 0; f.actionDuration = 0.34; f.hasHit = false;
+            f.cooldowns.down = c.cooldowns.down;
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+          if (type === 'e') {
+            if (f.cooldowns.e > 0) return false;
+            f.shieldActive = true; f.shieldTimer = SHIELD_DURATION;
+            f.cooldowns.e = c.cooldowns.e;
+            sfx.enchant();
+            if (isPlayer) spawnFloatText(`護盾展開 ${SHIELD_DURATION.toFixed(1)}s`, '#38bdf8', '20px');
+            if (isPlayer && gameMode === 'p2p') sendP2pStateNow();
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function resolveHit(attacker, isAttackerPlayer) {
+        attacker.hasHit = true;
+        const defender = isAttackerPlayer ? ai : player;
+        const dist = attacker.pos.distanceTo(defender.pos);
+        const type = attacker.actionType;
+        let hit = false, dmg = 0;
+        let opts = { pierceBlock: false, headshot: false, iai: false, launch: false, disarm: false };
+
+        // 判斷目標是否位於攻擊者前方（防止背向誤擊）
+        const isInFront = (minDot = 0.25) => {
+          const toDef = defender.pos.clone().sub(attacker.pos).setY(0);
+          if (toDef.length() < 0.001) return true;
+          toDef.normalize();
+          // 玩家第一人稱朝向 -Z，AI 第三人稱朝向 +Z
+          const fwd = isAttackerPlayer
+            ? new THREE.Vector3(-Math.sin(attacker.yaw), 0, -Math.cos(attacker.yaw))
+            : new THREE.Vector3(Math.sin(attacker.yaw), 0, Math.cos(attacker.yaw));
+          return fwd.dot(toDef) >= minDot;
+        };
+
+        if (isAttackerPlayer) {
+          if (type === 'rapier_lmb') {
+            if (getCrosshairTarget(3.4)) { hit = true; dmg = 20; }
+          } else if (type === 'rapier_rmb') {
+            const t = getCrosshairTarget(3.8);
+            if (t) { hit = true; if (t.part === 'head') { dmg = 100; opts.headshot = true; } else dmg = 40; }
+          } else if (type === 'rapier_up') {
+            if (dist <= 3.1) { hit = true; dmg = 8; if (defender.action === 'idle') opts.disarm = true; }
+          } else if (type === 'katana_lmb_r' || type === 'katana_lmb_l') {
+            const range = attacker.enchantCharges > 0 ? 3.55 : 3.05;
+            if (dist <= range) {
+              hit = true;
+              dmg = attacker.enchantCharges > 0 ? 30 : 20;
+              if (attacker.enchantCharges > 0) attacker.enchantCharges--;
+            }
+          } else if (type === 'katana_iai') {
+            if (getCrosshairTarget(4.2)) { hit = true; dmg = 100; opts.iai = true; }
+          } else if (type === 'gs_lmb') {
+            if (dist <= 3.0 && isInFront(0.15)) { hit = true; dmg = 32; }
+          } else if (type === 'gs_spin') {
+            if (dist <= 2.9) { hit = true; dmg = 30; }
+          } else if (type === 'gs_up') {
+            if (dist <= 2.8 && isInFront(0.3)) { hit = true; dmg = 30; opts.launch = true; }
+          } else if (type === 'gs_down') {
+            if (dist <= 2.9 && isInFront(0.35)) { hit = true; dmg = 40; opts.pierceBlock = true; }
+          }
+        } else {
+          if (dist <= 3.2) {
+            hit = true;
+            if (type === 'rapier_lmb') dmg = 20;
+            else if (type === 'rapier_rmb') {
+              // 攻擊型 AI 蓄力突刺 50% 機率觸發爆頭
+              if (Math.random() < 0.5) { dmg = 100; opts.headshot = true; }
+              else dmg = 40;
+            }
+            else if (type === 'rapier_up') { dmg = 8; if (defender.action === 'idle') opts.disarm = true; }
+            else if (type === 'katana_lmb_r' || type === 'katana_lmb_l') dmg = attacker.enchantCharges > 0 ? 30 : 20;
+            else if (type === 'katana_iai') { dmg = 100; opts.iai = true; }
+            else if (type === 'gs_lmb') { if (!isInFront(0.15)) hit = false; else dmg = 32; }
+            else if (type === 'gs_spin') dmg = 30;
+            else if (type === 'gs_up') { if (!isInFront(0.3)) hit = false; else { dmg = 30; opts.launch = true; } }
+            else if (type === 'gs_down') { if (!isInFront(0.35)) hit = false; else { dmg = 40; opts.pierceBlock = true; } }
+          }
+        }
+
+        if (!hit) return;
+        const contactPos = defender.pos.clone().add(new THREE.Vector3(0, 1.25, 0));
+
+        if (gameMode === 'p2p' && isAttackerPlayer) {
+          hitstopTimer = opts.headshot || opts.iai ? 0.08 : 0.04;
+          shakeTimer = opts.headshot || opts.iai ? 0.2 : 0.09;
+          if (opts.headshot) triggerFinisherCutIn('head');
+          else if (opts.iai) triggerFinisherCutIn('iai');
+          sfx[opts.headshot || opts.iai ? 'headshot' : 'hit']();
+          spawnSparks(contactPos, opts.headshot ? 0xfbbf24 : 0xf87171, 14);
+          spawnFloatText(opts.headshot ? `爆頭 -${dmg}` : (opts.iai ? `居合 -${dmg}` : `命中 -${dmg}`), opts.headshot ? '#fbbf24' : '#fda4af', '20px');
+          sendP2p({
+            t: 'hit', dmg,
+            pierceBlock: opts.pierceBlock, headshot: opts.headshot,
+            iai: opts.iai, launch: opts.launch, disarm: opts.disarm
+          });
+          return;
+        }
+
+        if (defender.shieldActive) {
+          defender.shieldActive = false; defender.shieldTimer = 0;
+          const push = attacker.pos.clone().sub(defender.pos).setY(0).normalize();
+          attacker.vel.addScaledVector(push, 13);
+          attacker.action = 'stun'; attacker.actionTimer = 0; attacker.actionDuration = 0.6;
+          defender.action = 'stun'; defender.actionTimer = 0; defender.actionDuration = 0.4;
+          sfx.shieldBreak(); spawnSparks(contactPos, 0x38bdf8, 22);
+          spawnFloatText('護盾擊破！震退雙方', '#38bdf8', '20px');
+          hitstopTimer = 0.06;
+          return;
+        }
+
+        if ((defender.isParrying || defender.action === 'block') && !opts.pierceBlock) {
+          sfx.block(); spawnSparks(contactPos, 0x22d3ee, 24);
+          spawnFloatText('格擋成功！反擊！', '#67e8f9', '22px');
+          triggerParryFlash(); hitstopTimer = 0.06;
+          if (attacker.classId === 'attacker' && type === 'rapier_lmb') attacker.action = 'idle';
+          else { attacker.action = 'stun'; attacker.actionTimer = 0; attacker.actionDuration = 0.45; }
+          defender.cooldowns.lmb = 0; defender.counterReadyTimer = 1.5;
+          defender.isParrying = false; defender.parryTimer = 0; defender.action = 'idle';
+          // 平衡型 AI：格擋成功後直接接居合斬（此時攻擊者為玩家 isAttackerPlayer === true，防禦者為 AI）
+          if (isAttackerPlayer && defender.classId === 'balanced' && !defender.iaiUsed) {
+            defender.pendingIai = true;
+          }
+          return;
+        }
+
+        defender.hp = Math.max(0, defender.hp - dmg);
+        hitstopTimer = opts.headshot || opts.iai ? 0.09 : 0.045;
+        shakeTimer = opts.headshot || opts.iai ? 0.24 : 0.11;
+        if (opts.headshot) {
+          triggerFinisherCutIn('head');
+          sfx.headshot();
+          spawnSparks(contactPos.add(new THREE.Vector3(0, 0.35, 0)), 0xfbbf24, 28);
+          spawnFloatText(isAttackerPlayer ? `爆頭 -${dmg}` : `被爆頭 -${dmg}`, '#fbbf24', '24px');
+        } else if (opts.iai) {
+          triggerFinisherCutIn('iai');
+          sfx.headshot();
+          spawnSparks(contactPos, 0xd8b4fe, 24);
+          spawnFloatText(isAttackerPlayer ? `居合 -${dmg}` : `被居合命中 -${dmg}`, '#d8b4fe', '24px');
+        } else {
+          sfx.hit();
+          spawnSparks(contactPos, 0xf87171, 14);
+          spawnFloatText(isAttackerPlayer ? `命中 -${dmg}` : `受傷 -${dmg}`, isAttackerPlayer ? '#fda4af' : '#fb923c', '20px');
+        }
+        if (opts.launch) {
+          defender.launchVelY = 7.2;
+          // 防禦型 AI：挑飛命中後標記接重擊
+          if (!isAttackerPlayer && attacker.classId === 'defender') attacker.comboStage = 'want_down';
+        }
+        // 防禦型 AI：重擊命中後標記落地接迴旋斬
+        if (!isAttackerPlayer && attacker.classId === 'defender' && type === 'gs_down') {
+          attacker.comboStage = 'want_spin';
+        }
+        if (opts.disarm) {
+          const push = defender.pos.clone().sub(attacker.pos).setY(0).normalize();
+          defender.vel.addScaledVector(push, 10);
+          defender.action = 'stun'; defender.actionTimer = 0; defender.actionDuration = 0.85;
+          spawnFloatText('挑開武器！失衡', '#fde047', '18px');
+        }
+        if (defender.hp <= 0 && state === 'playing') finishRound(isAttackerPlayer);
+      }
+
+      // ===== 回合與比賽流程 =====
+      function startRound(forcedOppClass) {
+        let aiClass = forcedOppClass;
+        if (!aiClass) {
+          const aiChoices = ['attacker', 'balanced', 'defender'];
+          aiClass = selectedAiPref === 'random'
+            ? aiChoices[Math.floor(Math.random() * aiChoices.length)]
+            : selectedAiPref;
+        }
+        const startZ = (gameMode === 'p2p' && p2pRole === 'guest') ? -5.5 : 5.5;
+        const startYaw = (gameMode === 'p2p' && p2pRole === 'guest') ? Math.PI : 0;
+
+        player = createFighter(selectedPlayerClass, 0, startZ, startYaw);
+        ai = createFighter(aiClass, 0, -startZ, startYaw === 0 ? Math.PI : 0);
+        replayBuffer = [];
+        isReplaying = false;
+        replayCursor = 0;
+        p2pHostSettling = false;
+        if (threeReady && camera) camera.rotation.set(0, player.yaw, 0, 'YXZ');
+        applyClassLabels();
+        rebuildModels();
+        document.getElementById('round-overlay').classList.add('hidden');
+        document.getElementById('rematch-btn').classList.add('hidden');
+        document.getElementById('replay-bar')?.classList.add('hidden');
+        state = 'playing';
+        if (gameMode === 'p2p') sendP2pStateNow();
+      }
+
+      function showRoundResult(playerWon) {
+        if (playerWon) scoreP++; else scoreA++;
+        const overlay = document.getElementById('round-overlay');
+        const title = document.getElementById('round-title');
+        const sub = document.getElementById('round-sub');
+        const rematch = document.getElementById('rematch-btn');
+        overlay.classList.remove('hidden');
+
+        if (scoreP >= 2 || scoreA >= 2) {
+          state = 'match_end';
+          unlockPointer();
+          title.textContent = scoreP >= 2 ? '總決賽勝利！' : '惜敗！再接再厲';
+          title.style.color = scoreP >= 2 ? '#fbbf24' : '#f87171';
+          sub.textContent = `最終比分 ${scoreP} : ${scoreA}`;
+          rematch.classList.remove('hidden');
+        } else {
+          state = 'round_end';
+          roundEndTimer = 1.9;
+          title.textContent = playerWon ? '本局勝利！' : '本局落敗';
+          title.style.color = playerWon ? '#34d399' : '#fb7185';
+          sub.textContent = `目前比分 ${scoreP} : ${scoreA} · 即將開始下一局`;
+        }
+      }
+
+      function finishRound(playerWon) {
+        // 單人 AI 對戰擊殺時，補錄致命一擊最後一幀，並觸發慢動作重播（不足 5 秒則完整重播死前全部影像）
+        if (gameMode === 'ai' && !isReplaying) {
+          recordReplayFrame(0.016);
+          if (replayBuffer.length > 0) {
+            isReplaying = true;
+            replayCursor = 0;
+            replayPendingWinner = playerWon;
+            state = 'replaying';
+            shakeTimer = 0;
+            hitstopTimer = 0;
+            zoomTimer = 0;
+            document.getElementById('replay-bar')?.classList.remove('hidden');
+            document.getElementById('lb-top')?.classList.add('active');
+            document.getElementById('lb-bottom')?.classList.add('active');
+            return;
+          }
+        }
+        showRoundResult(playerWon);
+      }
+
+      function beginMatch() {
+        sfx.unlock();
+        roundNum = 1; scoreP = 0; scoreA = 0;
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        startRound();
+        lockPointer();
+      }
+
+      // ===== 統一按鈕點擊與觸控綁定輔助函式 =====
+      function bindTap(el, handler) {
+        if (!el || typeof handler !== 'function') return;
+        let touched = false;
+        el.addEventListener('touchend', (e) => {
+          touched = true;
+          e.preventDefault();
+          handler(e);
+          setTimeout(() => { touched = false; }, 350);
+        }, { passive: false });
+        el.addEventListener('click', (e) => {
+          if (touched) return;
+          handler(e);
+        });
+      }
+
+      // ===== UI 按鈕綁定 =====
+      document.querySelectorAll('.class-pick').forEach((btn) => {
+        bindTap(btn, () => {
+          selectedPlayerClass = btn.dataset.pick;
+          document.querySelectorAll('.class-pick').forEach((b) => {
+            b.classList.remove('border-amber-400', 'bg-amber-500/10');
+            b.classList.add('border-white/15');
+          });
+          btn.classList.remove('border-white/15');
+          btn.classList.add('border-amber-400', 'bg-amber-500/10');
+        });
+      });
+
+      document.querySelectorAll('.ai-pick').forEach((btn) => {
+        bindTap(btn, () => {
+          selectedAiPref = btn.dataset.ai;
+          document.querySelectorAll('.ai-pick').forEach((b) => {
+            b.className = 'ai-pick px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-200 border border-white/15 cursor-pointer';
+          });
+          btn.className = 'ai-pick px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 cursor-pointer';
+        });
+      });
+
+      const startBtn = document.getElementById('start-btn');
+      bindTap(startBtn, beginMatch);
+
+      bindTap(document.getElementById('rematch-btn'), () => {
+        if (gameMode === 'p2p' && dataConn && dataConn.open) {
+          if (p2pRole === 'host') {
+            roundNum = 1; scoreP = 0; scoreA = 0;
+            sendP2p({ t: 'start_match', round: 1, hostClass: selectedPlayerClass, guestClass: ai.classId });
+            startRound(ai.classId);
+            lockPointer();
+          } else {
+            sendP2p({ t: 'rematch' });
+            spawnFloatText('已請求房主再戰...', '#38bdf8', '18px');
+          }
+        } else {
+          scoreP = 0; scoreA = 0; roundNum = 1;
+          startRound();
+          lockPointer();
+        }
+      });
+
+      bindTap(document.getElementById('menu-btn'), () => {
+        unlockPointer();
+        if (gameMode === 'p2p') cleanupP2p();
+        isReplaying = false;
+        document.getElementById('replay-bar')?.classList.add('hidden');
+        document.getElementById('lb-top')?.classList.remove('active');
+        document.getElementById('lb-bottom')?.classList.remove('active');
+        state = 'menu';
+        document.getElementById('pause-overlay').classList.add('hidden');
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('round-overlay').classList.add('hidden');
+        document.getElementById('start-screen').classList.remove('hidden');
+      });
+
+      bindTap(document.getElementById('skip-replay-btn'), () => {
+        if (state === 'replaying') endReplayAndShowResult();
+      });
+
+      // ===== 單人 AI 暫停選單控制 =====
+      const pauseOverlay = document.getElementById('pause-overlay');
+      const volumeSlider = document.getElementById('volume-slider');
+      const volumeValue = document.getElementById('volume-value');
+
+      function setPauseMenu(show) {
+        if (gameMode !== 'ai') return;
+        if (show) {
+          if (state !== 'playing') return;
+          state = 'paused';
+          pauseOverlay.classList.remove('hidden');
+          unlockPointer();
+        } else {
+          if (state !== 'paused') return;
+          state = 'playing';
+          pauseOverlay.classList.add('hidden');
+          lastTime = performance.now();
+          lockPointer();
+        }
+      }
+
+      if (volumeSlider && volumeValue) {
+        volumeSlider.addEventListener('input', () => {
+          sfx.unlock();
+          const v = Number(volumeSlider.value);
+          volumeValue.textContent = `${v}%`;
+          sfx.setVolume(v);
+        });
+      }
+      bindTap(document.getElementById('pause-resume-btn'), () => setPauseMenu(false));
+      bindTap(document.getElementById('pause-restart-btn'), () => {
+        pauseOverlay.classList.add('hidden');
+        scoreP = 0; scoreA = 0; roundNum = 1;
+        startRound();
+        lockPointer();
+      });
+      bindTap(document.getElementById('pause-menu-btn'), () => {
+        unlockPointer();
+        pauseOverlay.classList.add('hidden');
+        state = 'menu';
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('round-overlay').classList.add('hidden');
+        document.getElementById('start-screen').classList.remove('hidden');
+      });
+
+      const modeAiBtn = document.getElementById('mode-ai-btn');
+      const modeP2pBtn = document.getElementById('mode-p2p-btn');
+      const aiSection = document.getElementById('ai-section');
+      const p2pSection = document.getElementById('p2p-section');
+      bindTap(modeAiBtn, () => {
+        gameMode = 'ai';
+        cleanupP2p();
+        modeAiBtn.className = 'py-2 rounded-xl text-sm font-black bg-amber-400 text-slate-950 transition cursor-pointer';
+        modeP2pBtn.className = 'py-2 rounded-xl text-sm font-black text-slate-300 hover:text-white transition cursor-pointer';
+        aiSection.classList.remove('hidden');
+        startBtn.classList.remove('hidden');
+        p2pSection.classList.add('hidden');
+      });
+      bindTap(modeP2pBtn, () => {
+        gameMode = 'p2p';
+        modeP2pBtn.className = 'py-2 rounded-xl text-sm font-black bg-cyan-400 text-slate-950 transition cursor-pointer';
+        modeAiBtn.className = 'py-2 rounded-xl text-sm font-black text-slate-300 hover:text-white transition cursor-pointer';
+        aiSection.classList.add('hidden');
+        startBtn.classList.add('hidden');
+        p2pSection.classList.remove('hidden');
+        setP2pStatus('選擇流派後建立房間或輸入房號加入');
+      });
+      bindTap(document.getElementById('p2p-create-btn'), createP2pRoom);
+      bindTap(document.getElementById('p2p-join-btn'), joinP2pRoom);
+      bindTap(document.getElementById('p2p-cancel-btn'), () => {
+        cleanupP2p();
+        setP2pStatus('已關閉房間');
+      });
+      bindTap(document.getElementById('p2p-copy-btn'), () => {
+        const code = document.getElementById('p2p-room-code').textContent;
+        try {
+          const tmp = document.createElement('textarea');
+          tmp.value = code;
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand('copy');
+          tmp.remove();
+          setP2pStatus(`已複製房號：${code}`);
+        } catch (_) {
+          setP2pStatus(`房號：${code}`);
+        }
+      });
+
+      // ===== 遊戲內鍵鼠與觸控操作 =====
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'escape' && gameMode === 'ai') {
+          if (state === 'playing') { e.preventDefault(); setPauseMenu(true); }
+          else if (state === 'paused') { e.preventDefault(); setPauseMenu(false); }
+          return;
+        }
+        keys[k] = true;
+        if (state === 'playing' && k === 'e') startAction(player, true, 'e');
+      });
+      window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+      const canvasEl = document.getElementById('game-canvas');
+      window.addEventListener('mousemove', (e) => {
+        if (state !== 'playing') return;
+        if (document.pointerLockElement === canvasEl) {
+          player.yaw -= e.movementX * MOUSE_LOOK_SENS;
+          player.pitch = Math.max(-0.65, Math.min(0.65, player.pitch - e.movementY * MOUSE_LOOK_SENS));
+        }
+      });
+      canvasEl.addEventListener('mousedown', (e) => {
+        if (state !== 'playing') return;
+        sfx.unlock();
+        if (document.pointerLockElement !== canvasEl) lockPointer();
+        if (e.button === 0) startAction(player, true, 'lmb');
+        if (e.button === 2) startAction(player, true, 'rmb_down');
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (state !== 'playing') return;
+        if (e.button === 2 && player.classId === 'attacker') startAction(player, true, 'rmb_release');
+      });
+      canvasEl.addEventListener('contextmenu', (e) => e.preventDefault());
+      window.addEventListener('wheel', (e) => {
+        if (state !== 'playing') return;
+        if (e.deltaY < 0) startAction(player, true, 'up');
+        else if (e.deltaY > 0) startAction(player, true, 'down');
+      }, { passive: true });
+
+      const lookZone = document.getElementById('look-zone');
+      let lookTouchId = null, lastLookX = 0, lastLookY = 0;
+      lookZone.addEventListener('touchstart', (e) => {
+        if (state !== 'playing') return;
+        sfx.unlock();
+        for (const t of e.changedTouches) {
+          if (lookTouchId === null && t.clientX > window.innerWidth * 0.35) {
+            lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY; break;
+          }
+        }
+      }, { passive: true });
+      lookZone.addEventListener('touchmove', (e) => {
+        if (state !== 'playing' || lookTouchId === null) return;
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookTouchId) {
+            const dx = t.clientX - lastLookX, dy = t.clientY - lastLookY;
+            lastLookX = t.clientX; lastLookY = t.clientY;
+            player.yaw -= dx * TOUCH_LOOK_SENS;
+            player.pitch = Math.max(-0.7, Math.min(0.7, player.pitch - dy * TOUCH_LOOK_SENS));
+            break;
+          }
+        }
+      }, { passive: false });
+      const endLook = (e) => {
+        for (const t of e.changedTouches) if (t.identifier === lookTouchId) lookTouchId = null;
+      };
+      lookZone.addEventListener('touchend', endLook, { passive: true });
+      lookZone.addEventListener('touchcancel', endLook, { passive: true });
+
+      const joyBase = document.getElementById('joy-base');
+      const joyKnob = document.getElementById('joy-knob');
+      let joyTouchId = null;
+      function updateJoy(clientX, clientY) {
+        const rect = joyBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.38;
+        let dx = clientX - cx, dy = clientY - cy;
+        const d = Math.hypot(dx, dy);
+        if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+        joyX = dx / maxR; joyY = dy / maxR;
+        joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      }
+      joyBase.addEventListener('touchstart', (e) => {
+        e.preventDefault(); sfx.unlock();
+        if (joyTouchId === null && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0]; joyTouchId = t.identifier; updateJoy(t.clientX, t.clientY);
+        }
+      }, { passive: false });
+      joyBase.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (const t of e.changedTouches) if (t.identifier === joyTouchId) updateJoy(t.clientX, t.clientY);
+      }, { passive: false });
+      const resetJoy = (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === joyTouchId) {
+            joyTouchId = null; joyX = 0; joyY = 0;
+            joyKnob.style.transform = 'translate(-50%, -50%)';
+          }
+        }
+      };
+      joyBase.addEventListener('touchend', resetJoy, { passive: true });
+      joyBase.addEventListener('touchcancel', resetJoy, { passive: true });
+
+      function bindActionBtn(id, downType, upType) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const onDown = (e) => { e.preventDefault(); sfx.unlock(); el.classList.add('pressed'); startAction(player, true, downType); };
+        const onUp = (e) => { e.preventDefault(); el.classList.remove('pressed'); if (upType && player.classId === 'attacker') startAction(player, true, upType); };
+        el.addEventListener('touchstart', onDown, { passive: false });
+        el.addEventListener('touchend', onUp, { passive: false });
+        el.addEventListener('mousedown', onDown);
+        el.addEventListener('mouseup', onUp);
+      }
+      bindActionBtn('btn-lmb', 'lmb');
+      bindActionBtn('btn-rmb', 'rmb_down', 'rmb_release');
+      bindActionBtn('btn-up', 'up');
+      bindActionBtn('btn-down', 'down');
+      bindActionBtn('btn-e', 'e');
+
+      // ===== 物理、AI 與視覺更新 =====
+      function updateFighterTimers(f, isPlayer, dt) {
+        Object.keys(f.cooldowns).forEach((k) => { if (f.cooldowns[k] > 0) f.cooldowns[k] = Math.max(0, f.cooldowns[k] - dt); });
+        if (f.crouchTimer > 0) f.crouchTimer = Math.max(0, f.crouchTimer - dt);
+        if (f.shieldActive) {
+          f.shieldTimer -= dt;
+          if (f.shieldTimer <= 0) { f.shieldActive = false; f.shieldTimer = 0; if (isPlayer) spawnFloatText('護盾消散', '#cbd5e1', '16px'); }
+        }
+        if (f.isParrying) {
+          f.parryTimer -= dt;
+          if (f.parryTimer <= 0) { f.isParrying = false; f.parryTimer = 0; }
+        }
+        if (f.counterReadyTimer > 0) f.counterReadyTimer = Math.max(0, f.counterReadyTimer - dt);
+
+        if (f.action === 'charge_rmb') f.chargeTime += dt;
+        else if (f.action !== 'idle') {
+          f.actionTimer += dt;
+          if (f.action === 'active' && !f.hasHit && f.actionTimer >= 0.05) resolveHit(f, isPlayer);
+          if (f.actionTimer >= f.actionDuration) {
+            if (f.action === 'windup') {
+              f.action = 'active'; f.actionTimer = 0; f.actionDuration = f.actionType === 'gs_lmb' ? 0.32 : 0.28; sfx.swing();
+            } else { f.action = 'idle'; f.actionType = ''; f.actionTimer = 0; }
+          }
+        }
+        if (f.pos.y > 0 || f.launchVelY > 0) {
+          f.pos.y += f.launchVelY * dt; f.launchVelY -= 18 * dt;
+          if (f.pos.y <= 0) { f.pos.y = 0; f.launchVelY = 0; }
+        }
+        f.pos.addScaledVector(f.vel, dt);
+        f.vel.multiplyScalar(Math.pow(0.06, dt));
+        const r = Math.hypot(f.pos.x, f.pos.z);
+        if (r > ARENA_RADIUS - 0.6) { const s = (ARENA_RADIUS - 0.6) / r; f.pos.x *= s; f.pos.z *= s; }
+      }
+
+      function updateAI(dt) {
+        if (!threeReady) return;
+        const toPlayer = player.pos.clone().sub(ai.pos);
+        const dist = toPlayer.length();
+        ai.yaw = Math.atan2(toPlayer.x, toPlayer.z);
+
+        // 平衡型 AI：格擋成功後立即施展居合斬
+        if (ai.pendingIai && ai.action === 'idle') {
+          ai.pendingIai = false;
+          startAction(ai, false, 'e');
+          return;
+        }
+
+        // 防禦型 AI：30(挑飛) -> 40(重擊) -> 30(迴旋斬) 智慧連段
+        if (ai.classId === 'defender' && ai.action === 'idle') {
+          if (ai.comboStage === 'want_down') {
+            ai.comboStage = '';
+            ai.cooldowns.down = 0;
+            startAction(ai, false, 'down');
+            return;
+          }
+          if (ai.comboStage === 'want_spin' && player.pos.y <= 0.15) {
+            ai.comboStage = '';
+            ai.cooldowns.rmb = 0;
+            startAction(ai, false, 'rmb');
+            return;
+          }
+        }
+
+        // 攻擊型 AI：蓄力突刺蓄滿約 0.45 秒後自動放開突刺
+        if (ai.action === 'charge_rmb' && ai.chargeTime >= 0.45) {
+          startAction(ai, false, 'rmb_release');
+          return;
+        }
+
+        if (ai.action === 'idle') {
+          // 計算對手（玩家）的有效攻擊範圍
+          const oppAttackRange = player.classId === 'attacker' ? 3.5 : (player.classId === 'balanced' ? 3.3 : 3.0);
+          const inOppRange = dist <= oppAttackRange;
+
+          // 平衡型格擋 & 防禦型開盾：保留至自己進入對面攻擊範圍且沒有正在動作時立即釋放
+          if (inOppRange) {
+            if (ai.classId === 'balanced' && ai.cooldowns.rmb <= 0) {
+              startAction(ai, false, 'rmb');
+              return;
+            }
+            if (ai.classId === 'defender' && ai.cooldowns.e <= 0 && !ai.shieldActive) {
+              startAction(ai, false, 'e');
+              return;
+            }
+          }
+
+          const dir = toPlayer.clone().setY(0).normalize();
+          const speed = CLASSES[ai.classId].speed * 0.72;
+          if (dist > 3.1) ai.pos.addScaledVector(dir, speed * dt);
+          else if (dist < 2.2) ai.pos.addScaledVector(dir, -speed * 0.55 * dt);
+          if (Math.random() < dt * 2.1 && dist < 4.2) {
+            const roll = Math.random();
+            if (ai.classId === 'attacker') {
+              // 優先施放技能：蓄力突刺、上挑、微蹲、位移
+              if (ai.cooldowns.rmb <= 0 && roll < 0.4) startAction(ai, false, 'rmb_down');
+              else if (ai.cooldowns.up <= 0 && dist < 3.4 && roll < 0.65) startAction(ai, false, 'up');
+              else if (ai.cooldowns.e <= 0 && roll < 0.82) startAction(ai, false, 'e');
+              else if (ai.cooldowns.down <= 0 && roll < 0.9) startAction(ai, false, 'down');
+              else startAction(ai, false, 'lmb');
+            } else if (ai.classId === 'balanced') {
+              // 優先施放技能：附魔、後撤（格擋保留給進入對手攻擊範圍時觸發）
+              if (ai.cooldowns.up <= 0 && ai.enchantCharges <= 0 && roll < 0.5) startAction(ai, false, 'up');
+              else if (ai.cooldowns.down <= 0 && roll < 0.82) startAction(ai, false, 'down');
+              else startAction(ai, false, 'lmb');
+            } else {
+              // 優先施放技能：挑飛起手連段、重擊、迴旋斬（開盾保留給進入對手攻擊範圍時觸發）
+              if (ai.cooldowns.up <= 0 && dist < 3.2 && roll < 0.45) startAction(ai, false, 'up');
+              else if (ai.cooldowns.down <= 0 && dist < 3.3 && roll < 0.75) startAction(ai, false, 'down');
+              else if (ai.cooldowns.rmb <= 0 && dist < 3.3 && roll < 0.92) startAction(ai, false, 'rmb');
+              else startAction(ai, false, 'lmb');
+            }
+          }
+        }
+      }
+
+      function updateVisuals() {
+        if (!threeReady) return;
+        const eyeH = player.crouchTimer > 0 ? PLAYER_CROUCH_HEIGHT : PLAYER_EYE_HEIGHT;
+        camera.position.set(player.pos.x, player.pos.y + eyeH, player.pos.z);
+        if (shakeTimer > 0) {
+          camera.position.x += (Math.random() - 0.5) * 0.025;
+          camera.position.y += (Math.random() - 0.5) * 0.025;
+        }
+        // 居合斬 / 爆頭 鏡頭短暫推近（FOV Zoom Punch）
+        const targetFov = zoomTimer > 0 ? 54 : baseFov;
+        if (Math.abs(camera.fov - targetFov) > 0.1) {
+          camera.fov += (targetFov - camera.fov) * (zoomTimer > 0 ? 0.35 : 0.18);
+          camera.updateProjectionMatrix();
+        }
+        camera.rotation.order = 'YXZ';
+        camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+
+        if (fpWeapon && fpMount) {
+          let tx = 0.36, ty = -0.34, tz = -0.62, rx = -0.25, ry = -0.2, rz = 0.15;
+          if (player.classId === 'balanced') { tx = 0.24; ty = -0.36; tz = -0.56; rx = -0.22; ry = -0.12; rz = 0.28; }
+          else if (player.classId === 'defender') { tx = 0.68; ty = -0.82; tz = -0.82; rx = -0.22; ry = 0.25; rz = -0.45; }
+
+          if (player.action === 'charge_rmb') {
+            tx = 0.28; ty = -0.2; tz = -0.44; rx = -Math.PI / 2; ry = 0; rz = 0;
+          } else if (player.action === 'active') {
+            const p = Math.min(1, player.actionTimer / Math.max(0.05, player.actionDuration));
+            const lunge = Math.sin(p * Math.PI);
+            if (player.actionType === 'rapier_lmb' || player.actionType === 'rapier_rmb') {
+              const reach = player.actionType === 'rapier_rmb' ? 0.62 : 0.46;
+              tx = 0.16; ty = -0.18; tz = -0.58 - lunge * reach; rx = -Math.PI / 2; ry = 0; rz = 0;
+            } else if (player.actionType === 'katana_lmb_r') {
+              tx = 0.55 + (-0.45 - 0.55) * p; ty = 0.25 + (-0.45 - 0.25) * p; tz = -0.35 + (-0.55 - (-0.35)) * p;
+              rx = 0.25 + (-0.55 - 0.25) * p; ry = -0.15 + 0.3 * p; rz = -0.85 + (0.95 - (-0.85)) * p;
+            } else if (player.actionType === 'katana_lmb_l') {
+              tx = -0.55 + (0.45 - (-0.55)) * p; ty = 0.25 + (-0.45 - 0.25) * p; tz = -0.35 + (-0.55 - (-0.35)) * p;
+              rx = 0.25 + (-0.55 - 0.25) * p; ry = 0.15 - 0.3 * p; rz = 0.85 + (-0.95 - 0.85) * p;
+            } else if (player.actionType === 'katana_iai') {
+              tz = -0.62 - lunge * 0.42; rx = -1.35;
+            } else if (player.actionType === 'gs_spin') { ry = p * Math.PI * 2; }
+            else if (player.actionType === 'gs_down') { rx = -0.2 - p * 1.45; }
+            else { ty = -0.34 + lunge * 0.32; ry = -0.2 + lunge * 0.9; }
+          } else if (player.action === 'block' || player.isParrying) {
+            tx = 0.02; ty = -0.14; tz = -0.46; rx = -0.15; ry = 0.25; rz = 1.15;
+          } else if (player.action === 'windup') {
+            if (player.classId === 'defender') { tx = 0.48; ty = -0.28; tz = -0.62; rx = 0.38; rz = -0.62; }
+            else { ty = -0.12; rx = 0.45; rz = -0.5; }
+          }
+
+          fpMount.position.lerp(new THREE.Vector3(tx, ty, tz), 0.42);
+          fpWeapon.rotation.x += (rx - fpWeapon.rotation.x) * 0.42;
+          fpWeapon.rotation.y += (ry - fpWeapon.rotation.y) * 0.42;
+          fpWeapon.rotation.z += (rz - fpWeapon.rotation.z) * 0.42;
+
+          if (fpWeapon.userData && fpWeapon.userData.enchantMats) {
+            const { bladeMat, edgeMat } = fpWeapon.userData.enchantMats;
+            if (player.enchantCharges > 0) {
+              bladeMat.color.setHex(0x0a0a0c); bladeMat.emissive.setHex(0x1f2937); bladeMat.emissiveIntensity = 0.55; edgeMat.color.setHex(0x475569);
+            } else {
+              bladeMat.color.setHex(0xb91c1c); bladeMat.emissive.setHex(0x7f1d1d); bladeMat.emissiveIntensity = 0.45; edgeMat.color.setHex(0xf87171);
+            }
+          }
+        }
+
+        shieldDome.visible = player.shieldActive;
+        if (fpParryGlow) { fpParryGlow.visible = player.isParrying; if (player.isParrying) fpParryGlow.rotation.z += 0.08; }
+        const parryVig = document.getElementById('parry-vignette');
+        if (parryVig) parryVig.classList.toggle('active', player.isParrying);
+
+        aiGroup.position.set(ai.pos.x, ai.pos.y, ai.pos.z);
+        // Three.js 第一人稱視角預設朝向 -Z，而 3D 角色模型正面朝向 +Z；PVP 同步需補上 +Math.PI (180度) 才能正確顯示正面
+        aiGroup.rotation.y = gameMode === 'p2p' ? (ai.yaw + Math.PI) : ai.yaw;
+        const aiCrouch = ai.crouchTimer > 0;
+        aiBodyMesh.scale.y = aiCrouch ? 0.65 : 1.0;
+        aiBodyMesh.position.y = aiCrouch ? 0.42 : 0.68;
+        aiHeadMesh.position.y = aiCrouch ? 1.05 : 1.6;
+        // 同步調整可見的 3D 角色外觀，讓對方視角清楚看得出下蹲
+        if (aiBodyVisual) {
+          aiBodyVisual.scale.y = aiCrouch ? 0.65 : 1.0;
+          aiBodyVisual.position.y = aiCrouch ? 0.42 : 0.68;
+        }
+        if (aiHeadVisual) {
+          aiHeadVisual.position.y = aiCrouch ? 1.05 : 1.6;
+        }
+
+        if (aiWeaponPivot) {
+          let ax = 0.48, ay = aiCrouch ? 0.82 : 1.12, az = 0.25, arx = -0.35, ary = 0, arz = 0;
+          if (ai.classId === 'balanced') { ax = 0.08; ay = aiCrouch ? 0.8 : 1.1; az = 0.48; arx = -0.28; ary = -0.1; arz = 0.28; }
+          else if (ai.classId === 'defender') { ax = 0.12; ay = aiCrouch ? 0.82 : 1.12; az = 0.52; arx = -0.2; ary = -0.1; arz = 0.38; }
+
+          if (ai.action === 'active') {
+            const ap = Math.min(1, ai.actionTimer / Math.max(0.05, ai.actionDuration));
+            const aLunge = Math.sin(ap * Math.PI);
+            if (ai.actionType === 'rapier_lmb' || ai.actionType === 'rapier_rmb') {
+              const reach = ai.actionType === 'rapier_rmb' ? 0.65 : 0.48;
+              ax = 0.2; ay = aiCrouch ? 0.9 : 1.2; az = 0.35 + aLunge * reach; arx = Math.PI / 2;
+            } else if (ai.actionType === 'katana_lmb_r') {
+              // 三階段斜斬（右上 → 左下）：起手高舉 → 往下大幅劈斬過低點 → 平滑歸位
+              const restX = 0.08, restY = 1.1, restZ = 0.48, restRx = -0.28, restRy = -0.1, restRz = 0.28;
+              if (ap < 0.25) {
+                const t = ap / 0.25;
+                ax = restX + (0.68 - restX) * t;
+                ay = restY + (1.76 - restY) * t;
+                az = restZ + (0.32 - restZ) * t;
+                arx = restRx + (-0.55 - restRx) * t;
+                ary = restRy + (-0.38 - restRy) * t;
+                arz = restRz + (-0.88 - restRz) * t;
+              } else if (ap < 0.65) {
+                const t = (ap - 0.25) / 0.4;
+                const arc = Math.sin(t * Math.PI);
+                ax = 0.68 + (-0.64 - 0.68) * t;
+                ay = 1.76 + (0.48 - 1.76) * t;
+                az = 0.32 + (0.62 - 0.32) * t + arc * 0.24;
+                arx = -0.55 + (1.42 - (-0.55)) * t;
+                ary = -0.38 + (0.48 - (-0.38)) * t;
+                arz = -0.88 + (0.98 - (-0.88)) * t;
+              } else {
+                const t = (ap - 0.65) / 0.35;
+                ax = -0.64 + (restX - (-0.64)) * t;
+                ay = 0.48 + (restY - 0.48) * t;
+                az = 0.62 + (restZ - 0.62) * t;
+                arx = 1.42 + (restRx - 1.42) * t;
+                ary = 0.48 + (restRy - 0.48) * t;
+                arz = 0.98 + (restRz - 0.98) * t;
+              }
+            } else if (ai.actionType === 'katana_lmb_l') {
+              // 三階段斜斬（左上 → 右下）：起手高舉 → 往下大幅劈斬過低點 → 平滑歸位
+              const restX = 0.08, restY = 1.1, restZ = 0.48, restRx = -0.28, restRy = -0.1, restRz = 0.28;
+              if (ap < 0.25) {
+                const t = ap / 0.25;
+                ax = restX + (-0.68 - restX) * t;
+                ay = restY + (1.76 - restY) * t;
+                az = restZ + (0.32 - restZ) * t;
+                arx = restRx + (-0.55 - restRx) * t;
+                ary = restRy + (0.38 - restRy) * t;
+                arz = restRz + (0.88 - restRz) * t;
+              } else if (ap < 0.65) {
+                const t = (ap - 0.25) / 0.4;
+                const arc = Math.sin(t * Math.PI);
+                ax = -0.68 + (0.64 - (-0.68)) * t;
+                ay = 1.76 + (0.48 - 1.76) * t;
+                az = 0.32 + (0.62 - 0.32) * t + arc * 0.24;
+                arx = -0.55 + (1.42 - (-0.55)) * t;
+                ary = 0.38 + (-0.48 - 0.38) * t;
+                arz = 0.88 + (-0.98 - 0.88) * t;
+              } else {
+                const t = (ap - 0.65) / 0.35;
+                ax = 0.64 + (restX - 0.64) * t;
+                ay = 0.48 + (restY - 0.48) * t;
+                az = 0.62 + (restZ - 0.62) * t;
+                arx = 1.42 + (restRx - 1.42) * t;
+                ary = -0.48 + (restRy - (-0.48)) * t;
+                arz = -0.98 + (restRz - (-0.98)) * t;
+              }
+            } else if (ai.actionType === 'gs_spin') { ary = ap * Math.PI * 2; }
+            else if (ai.actionType === 'gs_down') { arx = 0.2 + ap * 1.45; }
+            else { az = 0.25 + aLunge * 0.42; arx = 0.85; }
+          } else if (ai.isParrying || ai.action === 'block') { ax = 0.05; ay = 1.22; az = 0.58; arx = 0.15; arz = 1.15; }
+
+          aiWeaponPivot.position.lerp(new THREE.Vector3(ax, ay, az), 0.4);
+          aiWeaponPivot.rotation.x += (arx - aiWeaponPivot.rotation.x) * 0.4;
+          aiWeaponPivot.rotation.y += (ary - aiWeaponPivot.rotation.y) * 0.4;
+          aiWeaponPivot.rotation.z += (arz - aiWeaponPivot.rotation.z) * 0.4;
+        }
+
+        aiShieldMesh.visible = ai.shieldActive;
+        if (aiParryMesh) { aiParryMesh.visible = ai.isParrying || ai.action === 'block'; if (aiParryMesh.visible) aiParryMesh.rotation.z -= 0.08; }
+        if (aiWeaponMesh && aiWeaponMesh.userData && aiWeaponMesh.userData.enchantMats) {
+          const { bladeMat, edgeMat } = aiWeaponMesh.userData.enchantMats;
+          if (ai.enchantCharges > 0) {
+            bladeMat.color.setHex(0x0a0a0c); bladeMat.emissive.setHex(0x1f2937); bladeMat.emissiveIntensity = 0.55; edgeMat.color.setHex(0x475569);
+          } else {
+            bladeMat.color.setHex(0xb91c1c); bladeMat.emissive.setHex(0x7f1d1d); bladeMat.emissiveIntensity = 0.45; edgeMat.color.setHex(0xf87171);
+          }
+        }
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        if (!threeReady) return;
+        const rawDt = lastTime ? (now - lastTime) / 1000 : 0.016;
+        lastTime = now;
+        const dt = Math.min(0.05, rawDt);
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const s = sparks[i]; s.life -= dt; s.vel.y -= 14 * dt; s.mesh.position.addScaledVector(s.vel, dt);
+          if (s.life <= 0) { scene.remove(s.mesh); sparks.splice(i, 1); }
+        }
+
+        if (gameMode === 'ai' && state === 'round_end') {
+          roundEndTimer -= dt;
+          if (roundEndTimer <= 0) { roundNum++; startRound(); }
+        }
+
+        if (gameMode === 'p2p' && dataConn && dataConn.open) {
+          p2pPingTimer += dt;
+          if (p2pPingTimer >= 0.75) { p2pPingTimer = 0; sendP2p({ t: 'ping', ts: Date.now() }); }
+        }
+
+        if (state === 'playing') {
+          if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
+          if (zoomTimer > 0) zoomTimer = Math.max(0, zoomTimer - dt);
+          if (hitstopTimer > 0) {
+            hitstopTimer = Math.max(0, hitstopTimer - dt);
+          } else {
+            let mx = joyX, my = joyY;
+            if (keys['w']) my -= 1; if (keys['s']) my += 1; if (keys['a']) mx -= 1; if (keys['d']) mx += 1;
+            const len = Math.hypot(mx, my);
+            if (len > 0.08 && player.action !== 'stun') {
+              mx /= Math.max(1, len); my /= Math.max(1, len);
+              const spd = CLASSES[player.classId].speed;
+              const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+              const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+              player.pos.addScaledVector(fwd, -my * spd * dt);
+              player.pos.addScaledVector(right, mx * spd * dt);
+            }
+            updateFighterTimers(player, true, dt);
+
+            if (gameMode === 'p2p') {
+              if (p2pRemoteState) {
+                ai.pos.lerp(new THREE.Vector3(p2pRemoteState.x, p2pRemoteState.y, p2pRemoteState.z), 0.35);
+                ai.yaw = lerpAngle(ai.yaw, p2pRemoteState.yaw, 0.4);
+                ai.pitch = p2pRemoteState.pitch || 0;
+                if (p2pRemoteState.r === roundNum) ai.hp = p2pRemoteState.hp;
+                const prevAction = ai.action;
+                const prevActionType = ai.actionType;
+                ai.action = p2pRemoteState.action || 'idle';
+                ai.actionType = p2pRemoteState.actionType || '';
+                if (p2pRemoteState.actionDuration > 0) ai.actionDuration = p2pRemoteState.actionDuration;
+                if (ai.action === 'active') {
+                  if (prevAction !== 'active' || prevActionType !== ai.actionType) {
+                    ai.actionTimer = p2pRemoteState.actionTimer || 0;
+                  } else if (typeof p2pRemoteState.actionTimer === 'number' && Math.abs(p2pRemoteState.actionTimer - ai.actionTimer) > 0.08) {
+                    ai.actionTimer = p2pRemoteState.actionTimer;
+                  }
+                } else {
+                  ai.actionTimer = 0;
+                }
+                ai.crouchTimer = p2pRemoteState.crouch ? 0.5 : 0;
+                ai.shieldActive = Boolean(p2pRemoteState.shield);
+                ai.shieldTimer = p2pRemoteState.shieldTimer || 0;
+                ai.isParrying = Boolean(p2pRemoteState.isParrying);
+                ai.parryTimer = p2pRemoteState.parryTimer || 0;
+                ai.enchantCharges = p2pRemoteState.enchant || 0;
+              }
+              if (ai.action === 'active' && ai.actionDuration > 0) {
+                ai.actionTimer = Math.min(ai.actionDuration, ai.actionTimer + dt);
+              }
+              p2pSyncTimer += dt;
+              if (p2pSyncTimer >= P2P_SYNC_INTERVAL) { p2pSyncTimer = 0; sendP2pStateNow(); }
+              if (p2pRole === 'host' && (player.hp <= 0 || ai.hp <= 0)) hostCheckRoundEnd();
+            } else {
+              updateFighterTimers(ai, false, dt);
+              updateAI(dt);
+              recordReplayFrame(dt);
+            }
+          }
+          updateVisuals();
+          updateHud();
+        } else if (state === 'replaying') {
+          shakeTimer = 0;
+          const frameIdx = Math.floor(replayCursor);
+          if (frameIdx < replayBuffer.length) {
+            const snap = replayBuffer[frameIdx];
+            applyFighterSnap(player, snap.p);
+            applyFighterSnap(ai, snap.a);
+            updateVisuals();
+            updateHud();
+            replayCursor += REPLAY_SPEED;
+          } else {
+            endReplayAndShowResult();
+          }
+        } else if (state === 'menu') {
+          const t = now * 0.00025;
+          camera.position.set(Math.cos(t) * 11, 5.2, Math.sin(t) * 11);
+          camera.lookAt(0, 1.2, 0);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        if (!threeReady || !camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      if (threeReady) requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
